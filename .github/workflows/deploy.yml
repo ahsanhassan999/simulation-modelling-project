@@ -1,0 +1,59 @@
+name: Deploy Blazor WASM to GitHub Pages
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Blazor App
+        run: dotnet publish SimulationApp/SimulationApp.csproj -c Release -o release --nologo
+
+      - name: Rewrite base href for GitHub Pages & SPA Fallback
+        run: |
+          # Copy index.html to 404.html for SPA page refresh support
+          cp release/wwwroot/index.html release/wwwroot/404.html
+          
+          # Prevent Jekyll from ignoring _framework folder (essential for Blazor WASM)
+          touch release/wwwroot/.nojekyll
+          
+          # Replace <base href="/" /> with dynamic base or repo path
+          # In GitHub Pages, repository name is the subpath
+          REPO_NAME=$(echo "${{ github.repository }}" | cut -d'/' -f2)
+          sed -i 's|<base href="/" />|<base href="/'"$REPO_NAME"'/" />|g' release/wwwroot/index.html
+          sed -i 's|<base href="/" />|<base href="/'"$REPO_NAME"'/" />|g' release/wwwroot/404.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'release/wwwroot'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

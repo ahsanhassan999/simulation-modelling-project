@@ -1,0 +1,248 @@
+@page "/"
+
+<div class="studio-landing max-w-1400 mx-auto">
+    <!-- Academic Project Hero -->
+    <div class="text-center py-4 mb-4">
+        <span class="tag-badge tag-badge-primary mb-3">
+            <i class="bi bi-mortarboard-fill me-1"></i> Academic Project Showcase
+        </span>
+        <h1 class="studio-title mb-2">Modelling & Simulation Studio</h1>
+        <p class="studio-subtitle max-w-700 mx-auto text-muted">
+            Advanced Discrete-Event Simulation & Interactive Analytical Queuing Theory Suite
+        </p>
+    </div>
+
+    <!-- Course & Supervision Details Card -->
+    <div class="course-meta-card mb-5">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="tag-badge tag-badge-primary">
+                        Course Code: CS-575
+                    </span>
+                    <span class="tag-badge tag-badge-info">
+                        Higher Studies Project
+                    </span>
+                </div>
+                <h3 class="fw-bold text-white mb-2">
+                    <i class="bi bi-journal-code text-info me-2"></i>(CS-575) Modelling and Simulation
+                </h3>
+                <p class="text-secondary fs-7 mb-0">
+                    Comprehensive computational suite implementing single-server stochastic models (<span class="font-monospace text-light">M/M/1</span>, <span class="font-monospace text-light">M/G/1</span>, <span class="font-monospace text-light">G/G/1</span>), Pollaczek–Khinchine derivations, Kingman's Heavy-Traffic approximations, and real-time reactive parameter evaluation.
+                </p>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="instructor-badge-card">
+                    <div class="instructor-avatar">
+                        <i class="bi bi-person-badge"></i>
+                    </div>
+                    <div>
+                        <div class="fs-8 text-uppercase tracking-wider text-muted fw-semibold mb-1">
+                            Course Incharge & Supervisor
+                        </div>
+                        <div class="fs-5 fw-bold text-white">
+                            Dr. Shaista Rais
+                        </div>
+                        <div class="fs-8 text-info">
+                            <i class="bi bi-check-circle-fill me-1"></i> Faculty of Computer Science
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main 2 Action Cards -->
+    <div class="row g-4 justify-content-center mb-5">
+        <!-- Option 1: Queuing Calculator -->
+        <div class="col-md-6">
+            <div class="option-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div class="icon-circle icon-calc mb-0">📊</div>
+                        <span class="tag-badge tag-badge-success">
+                            <i class="bi bi-broadcast me-1"></i> Real-Time Live
+                        </span>
+                    </div>
+                    <div class="card-title-lg">Queuing Calculator</div>
+                    <p class="card-desc mb-3">
+                        Compute exact steady-state analytical performance metrics for single-server models with <strong>split-screen live recalculations</strong>.
+                    </p>
+                    <ul class="text-secondary fs-7 ps-3 mb-4">
+                        <li><strong class="text-light">M/M/1</strong>: Exact Poisson / Exponential steady state equations</li>
+                        <li><strong class="text-light">M/G/1</strong>: Pollaczek–Khinchine formula for arbitrary service distributions</li>
+                        <li><strong class="text-light">G/G/1</strong>: Kingman's heavy-traffic approximation for general arrival & service</li>
+                        <li><strong class="text-light">Instant Detection</strong>: Pre-calculate instability warning when λ ≥ μ</li>
+                        <li><strong class="text-light">Multi-Distribution Comparison</strong>: Side-by-side variance analysis</li>
+                    </ul>
+                </div>
+                <div>
+                    <a href="calculator" class="btn btn-studio-calc w-100 py-3 fw-semibold shadow">
+                        <i class="bi bi-calculator me-2"></i> Launch Queuing Calculator <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Option 2: Simulator -->
+        <div class="col-md-6">
+            <div class="option-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div class="icon-circle icon-sim mb-0">🧪</div>
+                        <span class="tag-badge tag-badge-warning">
+                            <i class="bi bi-clock-history me-1"></i> Engine
+                        </span>
+                    </div>
+                    <div class="card-title-lg">Discrete Event Simulator</div>
+                    <p class="card-desc mb-3">
+                        Conduct <strong>Discrete-Event Simulation (DES)</strong> to model stochastic processes over simulated time with Monte Carlo pseudo-random variate generators.
+                    </p>
+                    <ul class="text-secondary fs-7 ps-3 mb-4">
+                        <li><strong class="text-light">Event-Driven Scheduling</strong>: Arrival, Service Start, and Departure event queue</li>
+                        <li><strong class="text-light">Time-Series Analytics</strong>: Track instantaneous queue length over clock time</li>
+                        <li><strong class="text-light">Bottleneck Diagnostics</strong>: Detect server starvation and queue congestion</li>
+                        <li><strong class="text-light">Warm-up Analysis</strong>: Transient state vs. steady-state convergence</li>
+                    </ul>
+                </div>
+                <div>
+                    <a href="simulator" class="btn btn-studio-sim w-100 py-3 fw-semibold shadow">
+                        <i class="bi bi-play-circle me-2"></i> Launch Simulation Engine <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Group Members Section -->
+    <div class="card-panel mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary border-opacity-25">
+            <div>
+                <span class="tag-badge tag-badge-info mb-1">
+                    <i class="bi bi-people-fill me-1"></i> Development Team
+                </span>
+                <h4 class="fw-bold text-white mb-0">Project Group Members</h4>
+            </div>
+            <span class="tag-badge tag-badge-dark font-monospace">
+                7 Collaborators
+            </span>
+        </div>
+
+        <div class="row g-3">
+            <!-- Member 1 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-1">BA</div>
+                    <div class="member-info">
+                        <div class="member-name">Behroz Abid</div>
+                        <div class="member-id">EB-24210006001</div>
+                    </div>
+                    <span class="member-num">#1</span>
+                </div>
+            </div>
+
+            <!-- Member 2 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-2">KA</div>
+                    <div class="member-info">
+                        <div class="member-name">Kanza Abbas</div>
+                        <div class="member-id">EB-24210006033</div>
+                    </div>
+                    <span class="member-num">#2</span>
+                </div>
+            </div>
+
+            <!-- Member 3 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-3">SR</div>
+                    <div class="member-info">
+                        <div class="member-name">Sami Ur Rehman</div>
+                        <div class="member-id">EB-24210006086</div>
+                    </div>
+                    <span class="member-num">#3</span>
+                </div>
+            </div>
+
+            <!-- Member 4 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-4">SK</div>
+                    <div class="member-info">
+                        <div class="member-name">Shahrukh Khan</div>
+                        <div class="member-id">EB-24210006088</div>
+                    </div>
+                    <span class="member-num">#4</span>
+                </div>
+            </div>
+
+            <!-- Member 5 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-5">SH</div>
+                    <div class="member-info">
+                        <div class="member-name">Syed Ahsan Hassan Rizvi</div>
+                        <div class="member-id">EB-24210006096</div>
+                    </div>
+                    <span class="member-num">#5</span>
+                </div>
+            </div>
+
+            <!-- Member 6 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-6">SZ</div>
+                    <div class="member-info">
+                        <div class="member-name">Syeda Dua-e-Zainab</div>
+                        <div class="member-id">EB-24210006120</div>
+                    </div>
+                    <span class="member-num">#6</span>
+                </div>
+            </div>
+
+            <!-- Member 7 -->
+            <div class="col-md-6 col-lg-4">
+                <div class="member-card">
+                    <div class="member-avatar avatar-7">ZA</div>
+                    <div class="member-info">
+                        <div class="member-name">Zainab</div>
+                        <div class="member-id">EB-24210006132</div>
+                    </div>
+                    <span class="member-num">#7</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feature Badges Footer -->
+    <div class="row g-3 justify-content-center">
+        <div class="col-md-4 col-sm-6">
+            <div class="footer-feature-card text-center">
+                <div class="footer-icon">⚡</div>
+                <div class="footer-text">
+                    <strong>100% Client-Side Engine</strong><br />Runs entirely in WebAssembly with zero server lag
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-sm-6">
+            <div class="footer-feature-card text-center">
+                <div class="footer-icon">📐</div>
+                <div class="footer-text">
+                    <strong>Theoretical Rigor</strong><br />P-K formula & Kingman heavy-traffic approximations
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-sm-6">
+            <div class="footer-feature-card text-center">
+                <div class="footer-icon">🔄</div>
+                <div class="footer-text">
+                    <strong>Reactive Workbench</strong><br />Real-time parameter manipulation and live updates
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

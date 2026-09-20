@@ -1,0 +1,76 @@
+@page "/simulator"
+
+<div class="simulator-placeholder-container">
+    <div class="card-panel text-center py-5 px-4 mb-4">
+        <div class="mb-4">
+            <span class="tag-badge tag-badge-warning px-3 py-2 fs-7">
+                <i class="bi bi-clock-history me-1"></i> Module Phase 2 — In Development
+            </span>
+        </div>
+        
+        <h2 class="display-6 fw-bold mb-3 text-white">
+            Discrete-Event Queue Simulator
+        </h2>
+        
+        <p class="text-muted mx-auto" style="max-width: 680px; font-size: 1.05rem;">
+            This module will simulate individual customer arrivals, server queues, service durations, and stochastic departures over simulated time, validating analytical results with empirical statistics.
+        </p>
+
+        <div class="d-flex justify-content-center gap-3 mt-4">
+            <a href="calculator" class="btn btn-primary px-4 py-2">
+                <i class="bi bi-calculator me-2"></i> Open Queuing Calculator
+            </a>
+        </div>
+    </div>
+
+    <!-- Architectural Roadmap Grid -->
+    <div class="row g-4">
+        <div class="col-md-4">
+            <div class="card-panel h-100">
+                <div class="card-panel-title text-info mb-3">
+                    <i class="bi bi-cpu me-2"></i> Discrete-Event Engine
+                </div>
+                <p class="text-muted fs-7">
+                    Event-driven simulation using a Future Event List (FEL) to schedule Customer Arrivals, Service Starts, and Customer Departures.
+                </p>
+                <ul class="text-secondary fs-8 ps-3">
+                    <li>Clock advancement (Next-Event Time Advance)</li>
+                    <li>Inter-arrival pseudo-random generator</li>
+                    <li>Configurable simulation duration & replications</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card-panel h-100">
+                <div class="card-panel-title text-warning mb-3">
+                    <i class="bi bi-bar-chart-steps me-2"></i> Empirical vs Analytical
+                </div>
+                <p class="text-muted fs-7">
+                    Compare simulated empirical values against the theoretical queuing formulas (L, Lq, W, Wq, ρ) in real-time.
+                </p>
+                <ul class="text-secondary fs-8 ps-3">
+                    <li>Side-by-side metric comparison table</li>
+                    <li>Confidence intervals and variance analysis</li>
+                    <li>Queue length time-series tracking</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card-panel h-100">
+                <div class="card-panel-title text-success mb-3">
+                    <i class="bi bi-play-circle me-2"></i> Live Queue Animation
+                </div>
+                <p class="text-muted fs-7">
+                    Visual queue line animation rendering customers entering the queue buffer, moving into service, and departing.
+                </p>
+                <ul class="text-secondary fs-8 ps-3">
+                    <li>Adjustable simulation playback speed</li>
+                    <li>Play, Pause, Step-by-Step debugging controls</li>
+                    <li>Live server state (Idle vs Busy) indicators</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,1410 @@
+@page "/calculator"
+@inject QueuingCalculatorService CalcService
+
+<div class="calculator-view-container max-w-1400 mx-auto">
+    <!-- Header & Navigation -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary border-opacity-25">
+        <div>
+            <a href="" class="text-secondary text-decoration-none fs-7 mb-1 d-inline-block">
+                <i class="bi bi-house me-1"></i> Operations Research Studio
+            </a>
+            <h2 class="fw-bold mb-0 text-white">
+                @(pageState == "results" ? "📊 Interactive Queuing Dashboard" : "⚙️ Queuing Theory Calculator")
+            </h2>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            @if (pageState == "results")
+            {
+                <span class="tag-badge tag-badge-success">
+                    <i class="bi bi-broadcast me-1"></i> Live Real-Time Mode
+                </span>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="ResetToInputView">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Setup View
+                </button>
+            }
+            else
+            {
+                <span class="tag-badge tag-badge-primary">
+                    Step 1: Configuration & Selection
+                </span>
+            }
+        </div>
+    </div>
+
+    @* =========================================
+       VIEW 1: INITIAL CLEAN SELECTION PAGE
+       ========================================= *@
+    @if (pageState == "input")
+    {
+        <!-- 1. Model Selection (Kendall Typing & Quick Buttons) -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header">
+                <div class="card-panel-title">
+                    <i class="bi bi-diagram-3 text-info"></i> 1. Select Model Type
+                </div>
+                <span class="tag-badge tag-badge-info font-monospace">
+                    Kendall: @GetKendallNotation()
+                </span>
+            </div>
+
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5">
+                    <label class="param-label mb-1">Type Kendall Notation (e.g. M/M/1, M/G/1, G/G/1):</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-dark border-secondary text-muted font-monospace">/</span>
+                        <input type="text" class="custom-number-input form-control font-monospace fw-bold text-uppercase" 
+                               value="@kendallInputText" 
+                               @oninput="OnKendallTextTyped" 
+                               placeholder="M/M/1" />
+                    </div>
+                </div>
+
+                <div class="col-md-7">
+                    <label class="param-label mb-1">Or Choose Model:</label>
+                    <div class="d-flex gap-2">
+                        <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
+                                @onclick="() => SwitchModel(QueuingModelType.MM1)">
+                            M/M/1
+                        </button>
+                        <button class="btn @(input.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
+                                @onclick="() => SwitchModel(QueuingModelType.MG1)">
+                            M/G/1
+                        </button>
+                        <button class="btn @(input.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
+                                @onclick="() => SwitchModel(QueuingModelType.GG1)">
+                            G/G/1
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Real-Time Immediate Stability Indicator -->
+        @if (IsLiveUnstable())
+        {
+            <div class="alert alert-danger d-flex align-items-center gap-3 p-3 rounded-3 mb-4 border border-danger shadow-sm">
+                <i class="bi bi-exclamation-triangle-fill fs-2 text-danger flex-shrink-0"></i>
+                <div>
+                    <h6 class="fw-bold mb-1 text-danger">⚠️ System Unstable Detected: Traffic Intensity ρ = @GetLiveRho().ToString("0.000") (λ ≥ μ)</h6>
+                    <div class="fs-7 text-light">
+                        Current arrival rate <strong>λ = @GetLiveLambda().ToString("0.00")/min</strong> meets or exceeds service capacity <strong>μ = @GetLiveMu().ToString("0.00")/min</strong>.
+                        Customers arrive faster than the server can complete services, meaning <strong>the queue will grow indefinitely without reaching steady-state</strong>!
+                    </div>
+                    <div class="fs-8 text-secondary mt-1">
+                        💡 <em>Tip: Increase the service rate (μ) or decrease the arrival rate (λ) so that λ &lt; μ.</em>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (GetLiveLambda() > 0 && GetLiveMu() > 0)
+        {
+            <div class="live-rates-bar">
+                <span class="text-secondary">
+                    <i class="bi bi-speedometer2 me-1 text-info"></i> Real-time Rates:
+                    <strong class="text-light">λ = @GetLiveLambda().ToString("0.00")/min</strong> | 
+                    <strong class="text-light">μ = @GetLiveMu().ToString("0.00")/min</strong>
+                </span>
+                <span class="tag-badge @(GetLiveRho() > 0.85 ? "tag-badge-warning" : "tag-badge-success")">
+                    Traffic Intensity ρ = @((GetLiveRho() * 100).ToString("0.0"))% (Stable)
+                </span>
+            </div>
+        }
+
+        <!-- Validation Errors Display -->
+        @if (validationErrors.Any())
+        {
+            <div class="alert alert-danger py-2 mb-4">
+                <div class="fw-bold mb-1"><i class="bi bi-exclamation-octagon me-1"></i> Please resolve the following:</div>
+                <ul class="mb-0 ps-3">
+                    @foreach (var err in validationErrors)
+                    {
+                        <li>@err</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <!-- Arrival & Service Setup Blocks -->
+        <div class="row g-4 mb-4">
+            <!-- ARRIVAL SETUP -->
+            <div class="col-lg-6">
+                <div class="card-panel h-100">
+                    <div class="card-panel-header">
+                        <div class="card-panel-title text-info">
+                            <i class="bi bi-box-arrow-in-right me-1"></i> 2. Arrival Configuration
+                        </div>
+                        <span class="tag-badge tag-badge-dark">
+                            @(input.ModelType == QueuingModelType.GG1 ? "General Arrival" : "Poisson (Exponential)")
+                        </span>
+                    </div>
+
+                    @if (input.ModelType == QueuingModelType.GG1)
+                    {
+                        <div class="mb-3">
+                            <label class="param-label mb-1">Arrival Distribution</label>
+                            <select class="custom-number-input form-select" @bind="input.ArrivalData.DistType">
+                                <option value="@DistributionType.Exponential">Exponential (Markovian)</option>
+                                <option value="@DistributionType.Deterministic">Deterministic (Constant)</option>
+                                <option value="@DistributionType.Uniform">Uniform U[a,b]</option>
+                                <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                                <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+                            </select>
+                        </div>
+                    }
+
+                    @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Uniform)
+                    {
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="param-label mb-1">Min Value (a)</label>
+                                <input type="number" class="custom-number-input" step="0.1" @bind="input.ArrivalData.UniformMin" />
+                            </div>
+                            <div class="col-6">
+                                <label class="param-label mb-1">Max Value (b)</label>
+                                <input type="number" class="custom-number-input" step="0.1" @bind="input.ArrivalData.UniformMax" />
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mb-3">
+                            <label class="param-label mb-1">Arrival Input Type</label>
+                            <div class="btn-group w-100" role="group">
+                                <button type="button" class="btn btn-sm @(input.ArrivalData.Mode == RateMeanMode.Rate ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                        @onclick="() => input.ArrivalData.Mode = RateMeanMode.Rate">
+                                    Rate (λ)
+                                </button>
+                                <button type="button" class="btn btn-sm @(input.ArrivalData.Mode == RateMeanMode.Mean ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                        @onclick="() => input.ArrivalData.Mode = RateMeanMode.Mean">
+                                    Mean (1/λ)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="param-label mb-1">Arrival Unit</label>
+                                <select class="custom-number-input form-select" @bind="input.ArrivalData.Unit">
+                                    <option value="per min">per min</option>
+                                    <option value="per hour">per hour</option>
+                                    <option value="per sec">per sec</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="param-label mb-1">@(input.ArrivalData.Mode == RateMeanMode.Rate ? "Rate Value" : "Mean Value")</label>
+                                <input type="number" class="custom-number-input" step="0.1" min="0.001" @bind="input.ArrivalData.Value" />
+                            </div>
+                        </div>
+
+                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Normal)
+                        {
+                            <div class="mb-3">
+                                <label class="param-label mb-1">Arrival Variation Type</label>
+                                <div class="btn-group w-100 mb-2" role="group">
+                                    <button type="button" class="btn btn-sm @(input.ArrivalData.VarMode == VariationMode.StandardDeviation ? "btn-info" : "btn-dark border-secondary text-secondary")"
+                                            @onclick="() => input.ArrivalData.VarMode = VariationMode.StandardDeviation">
+                                        Standard Deviation
+                                    </button>
+                                    <button type="button" class="btn btn-sm @(input.ArrivalData.VarMode == VariationMode.Variance ? "btn-info" : "btn-dark border-secondary text-secondary")"
+                                            @onclick="() => input.ArrivalData.VarMode = VariationMode.Variance">
+                                        Variance
+                                    </button>
+                                </div>
+                                <input type="number" class="custom-number-input" step="0.01" min="0" @bind="input.ArrivalData.VarValue" />
+                            </div>
+                        }
+
+                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Gamma)
+                        {
+                            <div class="mb-3">
+                                <label class="param-label mb-1">Gamma Shape Parameter (k)</label>
+                                <input type="number" class="custom-number-input" step="0.1" min="0.1" @bind="input.ArrivalData.GammaShapeK" />
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <!-- SERVICE SETUP -->
+            <div class="col-lg-6">
+                <div class="card-panel h-100">
+                    <div class="card-panel-header">
+                        <div class="card-panel-title text-primary">
+                            <i class="bi bi-gear-wide-connected me-1"></i> 3. Service Configuration
+                        </div>
+                        <span class="tag-badge tag-badge-dark">
+                            @(input.ModelType == QueuingModelType.MM1 ? "Exponential" : "General Service")
+                        </span>
+                    </div>
+
+                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    {
+                        <div class="mb-3">
+                            <label class="param-label mb-1">Primary Service Distribution</label>
+                            <select class="custom-number-input form-select" @bind="input.ServiceData.DistType">
+                                <option value="@DistributionType.Exponential">Exponential</option>
+                                <option value="@DistributionType.Deterministic">Deterministic (Constant)</option>
+                                <option value="@DistributionType.Uniform">Uniform U[a,b]</option>
+                                <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                                <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+                            </select>
+                        </div>
+                    }
+
+                    @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Uniform)
+                    {
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="param-label mb-1">Min Value (a)</label>
+                                <input type="number" class="custom-number-input" step="0.1" @bind="input.ServiceData.UniformMin" />
+                            </div>
+                            <div class="col-6">
+                                <label class="param-label mb-1">Max Value (b)</label>
+                                <input type="number" class="custom-number-input" step="0.1" @bind="input.ServiceData.UniformMax" />
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mb-3">
+                            <label class="param-label mb-1">Service Input Type</label>
+                            <div class="btn-group w-100" role="group">
+                                <button type="button" class="btn btn-sm @(input.ServiceData.Mode == RateMeanMode.Rate ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                        @onclick="() => input.ServiceData.Mode = RateMeanMode.Rate">
+                                    Rate (μ)
+                                </button>
+                                <button type="button" class="btn btn-sm @(input.ServiceData.Mode == RateMeanMode.Mean ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                        @onclick="() => input.ServiceData.Mode = RateMeanMode.Mean">
+                                    Mean (1/μ)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="param-label mb-1">Service Unit</label>
+                                <select class="custom-number-input form-select" @bind="input.ServiceData.Unit">
+                                    <option value="per min">per min</option>
+                                    <option value="per hour">per hour</option>
+                                    <option value="per sec">per sec</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="param-label mb-1">@(input.ServiceData.Mode == RateMeanMode.Rate ? "Rate Value" : "Mean Value")</label>
+                                <input type="number" class="custom-number-input" step="0.1" min="0.001" @bind="input.ServiceData.Value" />
+                            </div>
+                        </div>
+
+                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Normal)
+                        {
+                            <div class="mb-3">
+                                <label class="param-label mb-1">Service Variation Type</label>
+                                <div class="btn-group w-100 mb-2" role="group">
+                                    <button type="button" class="btn btn-sm @(input.ServiceData.VarMode == VariationMode.StandardDeviation ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                            @onclick="() => input.ServiceData.VarMode = VariationMode.StandardDeviation">
+                                        Standard Deviation
+                                    </button>
+                                    <button type="button" class="btn btn-sm @(input.ServiceData.VarMode == VariationMode.Variance ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                            @onclick="() => input.ServiceData.VarMode = VariationMode.Variance">
+                                        Variance
+                                    </button>
+                                </div>
+                                <input type="number" class="custom-number-input" step="0.01" min="0" @bind="input.ServiceData.VarValue" />
+                            </div>
+                        }
+
+                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Gamma)
+                        {
+                            <div class="mb-3">
+                                <label class="param-label mb-1">Gamma Shape Parameter (k)</label>
+                                <input type="number" class="custom-number-input" step="0.1" min="0.1" @bind="input.ServiceData.GammaShapeK" />
+                            </div>
+                        }
+                    }
+
+                    <!-- Multi-Distribution Checkmarks -->
+                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    {
+                        <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
+                            <label class="param-label mb-2 fw-semibold text-light">
+                                <i class="bi bi-check2-square text-warning me-1"></i> Compare Multiple Distributions (Checkmarks):
+                            </label>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var dist in input.ServiceDistributions)
+                                {
+                                    <label class="metric-chip @(dist.IsSelected ? "active" : "")">
+                                        <input type="checkbox" class="d-none" @bind="dist.IsSelected" />
+                                        <i class="bi @(dist.IsSelected ? "bi-check-circle-fill text-warning" : "bi-circle text-muted") me-1"></i>
+                                        @dist.Name
+                                    </label>
+                                }
+                            </div>
+                            <small class="text-secondary d-block mt-2 fs-8">
+                                Check 2 or more distributions to view a comparative analysis table on the results page.
+                            </small>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Calculated Values Checkmarks Section -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header">
+                <div class="card-panel-title">
+                    <i class="bi bi-toggles2 text-success"></i> 4. Select Metrics to Calculate & Display
+                </div>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-outline-secondary py-0 px-2 fs-8" @onclick="SelectAllMetrics">Select All</button>
+                    <button class="btn btn-outline-secondary py-0 px-2 fs-8" @onclick="ResetMetrics">Default</button>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <label class="metric-chip @(input.Filter.ShowRho ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowRho" />
+                    <i class="bi @(input.Filter.ShowRho ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Utilization (ρ)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowP0 ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowP0" />
+                    <i class="bi @(input.Filter.ShowP0 ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Idle Probability (P₀)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowL ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowL" />
+                    <i class="bi @(input.Filter.ShowL ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Avg in System (L)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowLq ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowLq" />
+                    <i class="bi @(input.Filter.ShowLq ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Avg in Queue (Lq)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowW ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowW" />
+                    <i class="bi @(input.Filter.ShowW ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Wait in System (W)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowWq ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowWq" />
+                    <i class="bi @(input.Filter.ShowWq ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Wait in Queue (Wq)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowDistributionChart ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowDistributionChart" />
+                    <i class="bi @(input.Filter.ShowDistributionChart ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Probability Chart (Pn)
+                </label>
+                <label class="metric-chip @(input.Filter.ShowFormulas ? "active" : "")">
+                    <input type="checkbox" class="d-none" @bind="input.Filter.ShowFormulas" />
+                    <i class="bi @(input.Filter.ShowFormulas ? "bi-check-circle-fill text-info" : "bi-circle text-muted") me-1"></i>
+                    Step-by-Step Derivations
+                </label>
+            </div>
+        </div>
+
+        <!-- Big Calculate Button -->
+        <div class="text-center mb-5">
+            @if (IsLiveUnstable())
+            {
+                <button class="btn btn-danger btn-lg px-5 py-3 w-100 fw-bold shadow-lg" disabled>
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i> Cannot Calculate: System Unstable (λ ≥ μ)
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-calculate-primary btn-lg px-5 py-3 w-100 fw-bold shadow-lg" @onclick="CalculateWithLoading">
+                    <i class="bi bi-play-fill fs-4 me-1"></i> Calculate Performance Dashboard
+                </button>
+            }
+        </div>
+    }
+
+    @* =========================================
+       VIEW 2: CALCULATING PROGRESS
+       ========================================= *@
+    @if (pageState == "calculating")
+    {
+        <div class="card-panel text-center py-5 my-5">
+            <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;" role="status"></div>
+            <h4 class="text-white fw-bold mb-2">Generating Performance Dashboard...</h4>
+            <p class="text-secondary mb-3">Computing analytical formulas and state distributions.</p>
+            <div class="progress max-w-500 mx-auto" style="height: 8px;">
+                <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: @($"{calculationProgress}%")"></div>
+            </div>
+        </div>
+    }
+
+    @* =========================================
+       VIEW 3: SPLIT WORKBENCH (INPUTS LEFT, RESULTS RIGHT)
+       WITH REAL-TIME INTERACTIVITY ON VARIABLES!
+       ========================================= *@
+    @if (pageState == "results")
+    {
+        <div class="row g-4">
+            <!-- ==============================================
+                 LEFT COLUMN: INPUT CONTROLS (LIVE INTERACTIVE)
+                 ============================================== -->
+            <div class="col-lg-4">
+                <div class="card-panel mb-4 shadow-sm">
+                    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                        <div class="card-panel-title">
+                            <i class="bi bi-sliders2 text-info"></i> Input Variables
+                        </div>
+                        <span class="tag-badge tag-badge-info font-monospace">
+                            @GetKendallNotation()
+                        </span>
+                    </div>
+
+                    <!-- Model Switcher inside Split View -->
+                    <div class="my-3">
+                        <label class="param-label mb-1">Select Queuing Model</label>
+                        <div class="btn-group w-100 btn-group-sm" role="group">
+                            <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.MM1)">M/M/1</button>
+                            <button class="btn @(input.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.MG1)">M/G/1</button>
+                            <button class="btn @(input.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.GG1)">G/G/1</button>
+                        </div>
+                    </div>
+
+                    <!-- Live Stability Status Indicator -->
+                    <div class="mb-3">
+                        @if (IsLiveUnstable())
+                        {
+                            <div class="stability-badge-danger d-flex align-items-center gap-2">
+                                <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
+                                <div>
+                                    <div class="fw-bold">Unstable (λ ≥ μ)</div>
+                                    <div class="small" style="color: #fca5a5;">ρ = @GetLiveRho().ToString("0.00") (queue will grow indefinitely)</div>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="stability-badge-success d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-check-circle-fill me-1"></i> System Stable</span>
+                                <span class="tag-badge tag-badge-success">ρ = @((GetLiveRho() * 100).ToString("0.0"))%</span>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- ARRIVAL VARIABLES PANEL -->
+                    <div class="param-group-box">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="param-label mb-0 text-info fw-bold">
+                                <i class="bi bi-box-arrow-in-right me-1"></i> Arrival Process (λ)
+                            </label>
+                            <span class="param-val-badge">@GetLiveLambda().ToString("0.00")/min</span>
+                        </div>
+
+                        @if (input.ModelType == QueuingModelType.GG1)
+                        {
+                            <div class="mb-2">
+                                <label class="fs-8 text-secondary mb-1">Arrival Distribution</label>
+                                <select class="custom-number-input form-select form-select-sm" 
+                                        value="@input.ArrivalData.DistType" 
+                                        @onchange="OnArrivalDistTypeChanged">
+                                    <option value="@DistributionType.Exponential">Exponential (Markovian)</option>
+                                    <option value="@DistributionType.Deterministic">Deterministic (Constant)</option>
+                                    <option value="@DistributionType.Uniform">Uniform U[a,b]</option>
+                                    <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                                    <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+                                </select>
+                            </div>
+                        }
+
+                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Uniform)
+                        {
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Min (a)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" 
+                                           value="@input.ArrivalData.UniformMin" 
+                                           @oninput="OnArrivalUniformMinChanged" />
+                                </div>
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Max (b)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" 
+                                           value="@input.ArrivalData.UniformMax" 
+                                           @oninput="OnArrivalUniformMaxChanged" />
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex gap-2 mb-2">
+                                <div class="btn-group btn-group-sm flex-grow-1" role="group">
+                                    <button type="button" class="btn @(input.ArrivalData.Mode == RateMeanMode.Rate ? "btn-primary" : "btn-dark border-secondary text-secondary") py-0 px-2 fs-8"
+                                            @onclick="() => SetArrivalMode(RateMeanMode.Rate)">
+                                        Rate (λ)
+                                    </button>
+                                    <button type="button" class="btn @(input.ArrivalData.Mode == RateMeanMode.Mean ? "btn-primary" : "btn-dark border-secondary text-secondary") py-0 px-2 fs-8"
+                                            @onclick="() => SetArrivalMode(RateMeanMode.Mean)">
+                                        Mean (1/λ)
+                                    </button>
+                                </div>
+                                <select class="custom-number-input form-select form-select-sm py-0 px-2 fs-8" style="width: 105px;"
+                                        value="@input.ArrivalData.Unit" 
+                                        @onchange="OnArrivalUnitChanged">
+                                    <option value="per min">/ min</option>
+                                    <option value="per hour">/ hour</option>
+                                    <option value="per sec">/ sec</option>
+                                </select>
+                            </div>
+
+                            <div class="input-group input-group-sm">
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustArrivalValue(-0.5)">
+                                    <i class="bi bi-dash"></i>
+                                </button>
+                                <input type="number" class="custom-number-input text-center fw-bold text-info" step="0.1" min="0.01" 
+                                       value="@input.ArrivalData.Value" 
+                                       @oninput="OnArrivalValueChanged" />
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustArrivalValue(0.5)">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                            </div>
+
+                            @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Normal)
+                            {
+                                <div class="mt-2">
+                                    <label class="fs-8 text-secondary mb-1">Variance / StDev</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.01" min="0" 
+                                           value="@input.ArrivalData.VarValue" 
+                                           @oninput="OnArrivalVarValueChanged" />
+                                </div>
+                            }
+
+                            @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Gamma)
+                            {
+                                <div class="mt-2">
+                                    <label class="fs-8 text-secondary mb-1">Gamma Shape (k)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" 
+                                           value="@input.ArrivalData.GammaShapeK" 
+                                           @oninput="OnArrivalGammaShapeChanged" />
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- SERVICE VARIABLES PANEL -->
+                    <div class="param-group-box">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="param-label mb-0 text-primary fw-bold">
+                                <i class="bi bi-gear-wide-connected me-1"></i> Service Capacity (μ)
+                            </label>
+                            <span class="param-val-badge">@GetLiveMu().ToString("0.00")/min</span>
+                        </div>
+
+                        @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                        {
+                            <div class="mb-2">
+                                <label class="fs-8 text-secondary mb-1">Service Distribution</label>
+                                <select class="custom-number-input form-select form-select-sm" 
+                                        value="@input.ServiceData.DistType" 
+                                        @onchange="OnServiceDistTypeChanged">
+                                    <option value="@DistributionType.Exponential">Exponential</option>
+                                    <option value="@DistributionType.Deterministic">Deterministic</option>
+                                    <option value="@DistributionType.Uniform">Uniform U[a,b]</option>
+                                    <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                                    <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+                                </select>
+                            </div>
+                        }
+
+                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Uniform)
+                        {
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Min (a)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" 
+                                           value="@input.ServiceData.UniformMin" 
+                                           @oninput="OnServiceUniformMinChanged" />
+                                </div>
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Max (b)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" 
+                                           value="@input.ServiceData.UniformMax" 
+                                           @oninput="OnServiceUniformMaxChanged" />
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex gap-2 mb-2">
+                                <div class="btn-group btn-group-sm flex-grow-1" role="group">
+                                    <button type="button" class="btn @(input.ServiceData.Mode == RateMeanMode.Rate ? "btn-primary" : "btn-dark border-secondary text-secondary") py-0 px-2 fs-8"
+                                            @onclick="() => SetServiceMode(RateMeanMode.Rate)">
+                                        Rate (μ)
+                                    </button>
+                                    <button type="button" class="btn @(input.ServiceData.Mode == RateMeanMode.Mean ? "btn-primary" : "btn-dark border-secondary text-secondary") py-0 px-2 fs-8"
+                                            @onclick="() => SetServiceMode(RateMeanMode.Mean)">
+                                        Mean (1/μ)
+                                    </button>
+                                </div>
+                                <select class="custom-number-input form-select form-select-sm py-0 px-2 fs-8" style="width: 105px;"
+                                        value="@input.ServiceData.Unit" 
+                                        @onchange="OnServiceUnitChanged">
+                                    <option value="per min">/ min</option>
+                                    <option value="per hour">/ hour</option>
+                                    <option value="per sec">/ sec</option>
+                                </select>
+                            </div>
+
+                            <div class="input-group input-group-sm">
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServiceValue(-0.5)">
+                                    <i class="bi bi-dash"></i>
+                                </button>
+                                <input type="number" class="custom-number-input text-center fw-bold text-primary" step="0.1" min="0.01" 
+                                       value="@input.ServiceData.Value" 
+                                       @oninput="OnServiceValueChanged" />
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServiceValue(0.5)">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                            </div>
+
+                            @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Normal)
+                            {
+                                <div class="mt-2">
+                                    <label class="fs-8 text-secondary mb-1">Variance / StDev</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.01" min="0" 
+                                           value="@input.ServiceData.VarValue" 
+                                           @oninput="OnServiceVarValueChanged" />
+                                </div>
+                            }
+
+                            @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Gamma)
+                            {
+                                <div class="mt-2">
+                                    <label class="fs-8 text-secondary mb-1">Gamma Shape (k)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" 
+                                           value="@input.ServiceData.GammaShapeK" 
+                                           @oninput="OnServiceGammaShapeChanged" />
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- Multi-Distribution Checkmarks (Interactive in Split View) -->
+                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    {
+                        <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
+                            <label class="param-label mb-2 fw-semibold text-light">
+                                <i class="bi bi-check2-square text-warning me-1"></i> Multi-Distribution Comparison:
+                            </label>
+                            <div class="d-flex flex-column gap-1">
+                                @foreach (var dist in input.ServiceDistributions)
+                                {
+                                    <div class="d-flex align-items-center justify-content-between p-1 px-2 rounded-2 bg-dark border border-secondary border-opacity-25">
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input" type="checkbox" id="@($"live_dist_{dist.Type}")" 
+                                                   checked="@dist.IsSelected" 
+                                                   @onchange="(e) => OnLiveDistToggled(dist, e)" />
+                                            <label class="form-check-label fs-8 text-light ms-1 cursor-pointer" for="@($"live_dist_{dist.Type}")">
+                                                @dist.Name
+                                            </label>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Metric Display Filters (Interactive in Split View) -->
+                    <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
+                        <label class="param-label mb-2 fw-semibold text-light">
+                            <i class="bi bi-toggles2 text-success me-1"></i> Visible Metrics:
+                        </label>
+                        <div class="d-flex flex-wrap gap-1">
+                            <label class="metric-chip @(input.Filter.ShowRho ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowRho" @bind:after="RecalculateResults" />
+                                ρ
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowP0 ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowP0" @bind:after="RecalculateResults" />
+                                P₀
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowL ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowL" @bind:after="RecalculateResults" />
+                                L
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowLq ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowLq" @bind:after="RecalculateResults" />
+                                Lq
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowW ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowW" @bind:after="RecalculateResults" />
+                                W
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowWq ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowWq" @bind:after="RecalculateResults" />
+                                Wq
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowDistributionChart ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowDistributionChart" @bind:after="RecalculateResults" />
+                                Chart
+                            </label>
+                            <label class="metric-chip @(input.Filter.ShowFormulas ? "active" : "") py-1 px-2 fs-8">
+                                <input type="checkbox" class="d-none" @bind="input.Filter.ShowFormulas" @bind:after="RecalculateResults" />
+                                Formulas
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-2">
+                        <button class="btn btn-outline-secondary w-100 btn-sm py-2" @onclick="ResetToInputView">
+                            <i class="bi bi-gear me-1"></i> Full Configuration Page
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==============================================
+                 RIGHT COLUMN: RESULTS DASHBOARD (UPDATES LIVE)
+                 ============================================== -->
+            <div class="col-lg-8">
+                @if (!result.IsStable)
+                {
+                    <div class="alert-unstable mb-4">
+                        <i class="bi bi-exclamation-triangle-fill fs-3 flex-shrink-0"></i>
+                        <div>
+                            <h5 class="fw-bold mb-1">System Unstable (λ ≥ μ)</h5>
+                            <p class="mb-0">@result.ErrorMessage</p>
+                            <small class="text-light opacity-75 mt-1 d-block">
+                                Adjust the arrival or service values on the left panel to restore stability in real time.
+                            </small>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="results-dashboard-container">
+                        <!-- Section 1: System Efficiency -->
+                        <div class="mb-4">
+                            <h5 class="text-info fw-bold mb-3">
+                                🚀 System Efficiency
+                            </h5>
+                            <div class="row g-3">
+                                @if (input.Filter.ShowRho)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card @GetUtilizationClass(result.Rho)">
+                                            <div class="kpi-title">
+                                                <span>Utilization (ρ)</span>
+                                                <i class="bi bi-speedometer2"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @((result.Rho * 100).ToString("0.0"))%
+                                            </div>
+                                            <div class="utilization-track">
+                                                <div class="utilization-fill" style="width: @(Math.Min(100, result.Rho * 100))%; background: @GetUtilizationColor(result.Rho);"></div>
+                                            </div>
+                                            <div class="kpi-sub mt-2">Traffic intensity ratio: @result.Rho.ToString("0.000")</div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (input.Filter.ShowP0)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-emerald">
+                                            <div class="kpi-title">
+                                                <span>Idle Probability (P₀)</span>
+                                                <i class="bi bi-cup-hot"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @((result.P0 * 100).ToString("0.1"))%
+                                            </div>
+                                            <div class="kpi-sub">Probability of 0 customers in system</div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (input.Filter.ShowL)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-purple">
+                                            <div class="kpi-title">
+                                                <span>Avg in System (L)</span>
+                                                <i class="bi bi-people"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @result.L.ToString("0.00")
+                                            </div>
+                                            <div class="kpi-sub">Average number of customers in system</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Section 2: Queue & Wait Times -->
+                        <div class="mb-4">
+                            <h5 class="text-warning fw-bold mb-3">
+                                ⏱️ Queue & Wait Times
+                            </h5>
+                            <div class="row g-3">
+                                @if (input.Filter.ShowLq)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-cyan">
+                                            <div class="kpi-title">
+                                                <span>Avg in Queue (Lq)</span>
+                                                <i class="bi bi-person-lines-fill"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @result.Lq.ToString("0.00")
+                                            </div>
+                                            <div class="kpi-sub">Average customers waiting in line</div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (input.Filter.ShowW)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-amber">
+                                            <div class="kpi-title">
+                                                <span>Wait in System (W)</span>
+                                                <i class="bi bi-clock-history"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @result.W.ToString("0.00") min
+                                            </div>
+                                            <div class="kpi-sub">Average total elapsed time in system</div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (input.Filter.ShowWq)
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-rose">
+                                            <div class="kpi-title">
+                                                <span>Wait in Queue (Wq)</span>
+                                                <i class="bi bi-hourglass-split"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @result.Wq.ToString("0.00") min
+                                            </div>
+                                            <div class="kpi-sub">Average waiting time before service</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Section 3: Variation Factors -->
+                        <div class="mb-4">
+                            <h5 class="text-light fw-bold mb-3">
+                                📉 Variation Factors
+                            </h5>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <div class="p-3 rounded-3 bg-dark border border-secondary border-opacity-25">
+                                        <span class="text-secondary fs-8">Arrival Coefficient of Variation Squared</span>
+                                        <div class="fs-5 fw-bold font-monospace text-info mt-1">
+                                            Ca² = @result.CaSquared.ToString("0.0000")
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="p-3 rounded-3 bg-dark border border-secondary border-opacity-25">
+                                        <span class="text-secondary fs-8">Service Coefficient of Variation Squared</span>
+                                        <div class="fs-5 fw-bold font-monospace text-primary mt-1">
+                                            Cs² = @result.CsSquared.ToString("0.0000")
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section 4: Multi-Distribution Comparative Analysis Table -->
+                        @if (result.ComparisonResults.Count > 1)
+                        {
+                            <div class="card-panel mb-4">
+                                <div class="card-panel-header">
+                                    <div class="card-panel-title text-warning">
+                                        <i class="bi bi-table me-1"></i> Multi-Distribution Comparative Analysis
+                                    </div>
+                                    <span class="tag-badge tag-badge-warning">
+                                        Comparing @result.ComparisonResults.Count Distributions
+                                    </span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-dark table-hover mb-0 fs-7">
+                                        <thead>
+                                            <tr class="text-secondary border-secondary">
+                                                <th>Distribution</th>
+                                                <th>Variance (Cs²)</th>
+                                                @if (input.Filter.ShowLq) { <th>Avg Queue (Lq)</th> }
+                                                @if (input.Filter.ShowWq) { <th>Wait in Queue (Wq)</th> }
+                                                @if (input.Filter.ShowL) { <th>Avg in System (L)</th> }
+                                                @if (input.Filter.ShowW) { <th>Wait in System (W)</th> }
+                                                <th>Line Impact vs Exponential</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @{
+                                                var expLq = result.ComparisonResults.FirstOrDefault(c => c.DistributionName.Contains("Exponential"))?.Lq;
+                                            }
+                                            @foreach (var comp in result.ComparisonResults)
+                                            {
+                                                <tr>
+                                                    <td class="fw-semibold text-light">@comp.DistributionName</td>
+                                                    <td class="font-monospace text-info">@comp.CvSquared.ToString("0.00")</td>
+                                                    @if (input.Filter.ShowLq) { <td class="font-monospace fw-bold text-light">@comp.Lq.ToString("0.00")</td> }
+                                                    @if (input.Filter.ShowWq) { <td class="font-monospace text-light">@comp.Wq.ToString("0.00") min</td> }
+                                                    @if (input.Filter.ShowL) { <td class="font-monospace text-secondary">@comp.L.ToString("0.00")</td> }
+                                                    @if (input.Filter.ShowW) { <td class="font-monospace text-secondary">@comp.W.ToString("0.00") min</td> }
+                                                    <td>
+                                                        @if (expLq.HasValue && expLq.Value > 0)
+                                                        {
+                                                            var diffPct = ((comp.Lq - expLq.Value) / expLq.Value) * 100.0;
+                                                            if (Math.Abs(diffPct) < 0.1)
+                                                            {
+                                                                <span class="tag-badge tag-badge-dark">Baseline (0%)</span>
+                                                            }
+                                                            else if (diffPct < 0)
+                                                            {
+                                                                <span class="tag-badge tag-badge-success">
+                                                                    @diffPct.ToString("0.0")% shorter queue
+                                                                </span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="tag-badge tag-badge-danger">
+                                                                    +@diffPct.ToString("0.0")% longer queue
+                                                                </span>
+                                                            }
+                                                        }
+                                                        else
+                                                        {
+                                                            <span>-</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Section 5: State Probability Chart -->
+                        @if (input.Filter.ShowDistributionChart)
+                        {
+                            <div class="card-panel mb-4">
+                                <div class="card-panel-header">
+                                    <div class="card-panel-title">
+                                        <i class="bi bi-bar-chart-fill text-info"></i> Customer Count Probability Distribution (Pₙ)
+                                    </div>
+                                    <span class="text-muted fs-8">Hover on bars for exact values</span>
+                                </div>
+
+                                <div class="chart-container">
+                                    <div class="chart-bars">
+                                        @foreach (var state in result.StateProbabilities)
+                                        {
+                                            var heightPct = Math.Min(100.0, (state.Probability / Math.Max(0.001, GetMaxProbability())) * 100.0);
+                                            <div class="chart-col">
+                                                <div class="chart-bar-tooltip">
+                                                    P(@state.StateN) = @((state.Probability * 100).ToString("0.00"))%<br />
+                                                    Cum: @((state.CumulativeProbability * 100).ToString("0.0"))%
+                                                </div>
+                                                <div class="chart-bar" style="height: @(Math.Max(2, heightPct))%;"></div>
+                                                <div class="chart-label">@state.StateN</div>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="d-flex justify-content-between mt-2 text-muted fs-8">
+                                        <span>n = 0 (Empty)</span>
+                                        <span>Number of Customers in System (n)</span>
+                                        <span>n = @(result.StateProbabilities.LastOrDefault()?.StateN ?? 15)</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Section 6: Step-by-Step Analytical Formulas -->
+                        @if (input.Filter.ShowFormulas)
+                        {
+                            <div class="card-panel mb-4">
+                                <div class="card-panel-header">
+                                    <div class="card-panel-title">
+                                        <i class="bi bi-calculator text-primary"></i> Analytical Formula Derivations
+                                    </div>
+                                </div>
+
+                                <div class="formula-steps-list mt-2">
+                                    @foreach (var step in result.CalculationSteps)
+                                    {
+                                        <div class="formula-step-card">
+                                            <div class="formula-step-title">
+                                                <span>@step.Name</span>
+                                                <span class="formula-result">@step.Result</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 my-1">
+                                                <span class="formula-raw">@step.Formula</span>
+                                                <i class="bi bi-arrow-right text-muted"></i>
+                                                <span class="formula-sub">@step.Substitution</span>
+                                            </div>
+                                            <div class="formula-explanation">@step.Explanation</div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Action Footer -->
+                        <div class="d-flex justify-content-between align-items-center pt-3 border-top border-secondary border-opacity-25">
+                            <button class="btn btn-outline-primary px-4 py-2" @onclick="ResetToInputView">
+                                <i class="bi bi-arrow-left me-2"></i> Return to Setup View
+                            </button>
+                            <a href="" class="btn btn-outline-secondary px-4 py-2">
+                                <i class="bi bi-house me-2"></i> Operations Research Studio Hub
+                            </a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private QueuingInput input = new();
+    private QueuingResult result = new();
+    private string kendallInputText = "M/M/1";
+    private string pageState = "input"; // "input" | "calculating" | "results"
+    private int calculationProgress = 0;
+    private List<string> validationErrors = new();
+
+    private double GetLiveLambda() => input.ArrivalData.GetEffectiveRatePerMin();
+    private double GetLiveMu() => input.ServiceData.GetEffectiveRatePerMin();
+    private double GetLiveRho()
+    {
+        double mu = GetLiveMu();
+        return mu > 0 ? (GetLiveLambda() / mu) : 0;
+    }
+    private bool IsLiveUnstable()
+    {
+        double lam = GetLiveLambda();
+        double mu = GetLiveMu();
+        return lam > 0 && mu > 0 && mu <= lam;
+    }
+
+    private void SwitchModel(QueuingModelType type)
+    {
+        input.ModelType = type;
+        kendallInputText = GetKendallNotation();
+        validationErrors.Clear();
+    }
+
+    private void SwitchModelAndRecalculate(QueuingModelType type)
+    {
+        SwitchModel(type);
+        RecalculateResults();
+    }
+
+    private string GetKendallNotation() => input.ModelType switch
+    {
+        QueuingModelType.MM1 => "M/M/1",
+        QueuingModelType.MG1 => "M/G/1",
+        QueuingModelType.GG1 => "G/G/1",
+        _ => "M/M/1"
+    };
+
+    private void OnKendallTextTyped(ChangeEventArgs e)
+    {
+        kendallInputText = e.Value?.ToString() ?? "";
+        string cleaned = kendallInputText.Trim().ToUpper();
+
+        if (cleaned.StartsWith("M/M") || cleaned == "MM1" || cleaned == "M/M/1")
+        {
+            input.ModelType = QueuingModelType.MM1;
+        }
+        else if (cleaned.StartsWith("M/G") || cleaned == "MG1" || cleaned == "M/G/1")
+        {
+            input.ModelType = QueuingModelType.MG1;
+        }
+        else if (cleaned.StartsWith("G/G") || cleaned == "GG1" || cleaned == "G/G/1")
+        {
+            input.ModelType = QueuingModelType.GG1;
+        }
+    }
+
+    private void OnArrivalValueChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ArrivalData.Value = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceValueChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ServiceData.Value = val;
+            RecalculateResults();
+        }
+    }
+
+    private void AdjustArrivalValue(double delta)
+    {
+        double current = input.ArrivalData.Value > 0 ? input.ArrivalData.Value : 1.0;
+        input.ArrivalData.Value = Math.Max(0.1, Math.Round(current + delta, 2));
+        RecalculateResults();
+    }
+
+    private void AdjustServiceValue(double delta)
+    {
+        double current = input.ServiceData.Value > 0 ? input.ServiceData.Value : 1.0;
+        input.ServiceData.Value = Math.Max(0.1, Math.Round(current + delta, 2));
+        RecalculateResults();
+    }
+
+    private void SetArrivalMode(RateMeanMode mode)
+    {
+        input.ArrivalData.Mode = mode;
+        RecalculateResults();
+    }
+
+    private void SetServiceMode(RateMeanMode mode)
+    {
+        input.ServiceData.Mode = mode;
+        RecalculateResults();
+    }
+
+    private void OnArrivalUnitChanged(ChangeEventArgs e)
+    {
+        input.ArrivalData.Unit = e.Value?.ToString() ?? "per min";
+        RecalculateResults();
+    }
+
+    private void OnServiceUnitChanged(ChangeEventArgs e)
+    {
+        input.ServiceData.Unit = e.Value?.ToString() ?? "per min";
+        RecalculateResults();
+    }
+
+    private void OnArrivalDistTypeChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<DistributionType>(e.Value?.ToString(), out var dt))
+        {
+            input.ArrivalData.DistType = dt;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceDistTypeChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<DistributionType>(e.Value?.ToString(), out var dt))
+        {
+            input.ServiceData.DistType = dt;
+            RecalculateResults();
+        }
+    }
+
+    private void OnArrivalUniformMinChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ArrivalData.UniformMin = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnArrivalUniformMaxChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ArrivalData.UniformMax = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceUniformMinChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ServiceData.UniformMin = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceUniformMaxChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ServiceData.UniformMax = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnArrivalVarValueChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ArrivalData.VarValue = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceVarValueChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ServiceData.VarValue = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnArrivalGammaShapeChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ArrivalData.GammaShapeK = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnServiceGammaShapeChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val))
+        {
+            input.ServiceData.GammaShapeK = val;
+            RecalculateResults();
+        }
+    }
+
+    private void OnLiveDistToggled(DistributionOption dist, ChangeEventArgs e)
+    {
+        dist.IsSelected = (bool)(e.Value ?? false);
+        RecalculateResults();
+    }
+
+    private void RecalculateResults()
+    {
+        if (pageState == "results")
+        {
+            result = CalcService.Calculate(input);
+            StateHasChanged();
+        }
+    }
+
+    private bool ValidateInputs()
+    {
+        validationErrors.Clear();
+
+        if (input.ArrivalData.DistType == DistributionType.Uniform)
+        {
+            if (input.ArrivalData.UniformMin < 0 || input.ArrivalData.UniformMax < 0)
+                validationErrors.Add("Arrival: Uniform values cannot be negative.");
+            if (input.ArrivalData.UniformMax <= input.ArrivalData.UniformMin)
+                validationErrors.Add("Arrival: Max must be greater than Min.");
+        }
+        else
+        {
+            if (input.ArrivalData.Value <= 0)
+                validationErrors.Add("Arrival: Rate or Mean must be greater than 0.");
+        }
+
+        if (input.ServiceData.DistType == DistributionType.Uniform)
+        {
+            if (input.ServiceData.UniformMin < 0 || input.ServiceData.UniformMax < 0)
+                validationErrors.Add("Service: Uniform values cannot be negative.");
+            if (input.ServiceData.UniformMax <= input.ServiceData.UniformMin)
+                validationErrors.Add("Service: Max must be greater than Min.");
+        }
+        else
+        {
+            if (input.ServiceData.Value <= 0)
+                validationErrors.Add("Service: Rate or Mean must be greater than 0.");
+        }
+
+        if (IsLiveUnstable())
+        {
+            validationErrors.Add($"System is unstable (λ ≥ μ). Traffic intensity ρ = {GetLiveRho():F3}. The queue will grow indefinitely. Please ensure service rate exceeds arrival rate.");
+        }
+
+        return !validationErrors.Any();
+    }
+
+    private async Task CalculateWithLoading()
+    {
+        if (!ValidateInputs())
+        {
+            return;
+        }
+
+        pageState = "calculating";
+        calculationProgress = 0;
+        StateHasChanged();
+
+        for (int i = 1; i <= 10; i++)
+        {
+            calculationProgress = i * 10;
+            await Task.Delay(25);
+            StateHasChanged();
+        }
+
+        result = CalcService.Calculate(input);
+        pageState = "results";
+    }
+
+    private void ResetToInputView()
+    {
+        pageState = "input";
+    }
+
+    private void SelectAllMetrics()
+    {
+        input.Filter.ShowRho = true;
+        input.Filter.ShowP0 = true;
+        input.Filter.ShowL = true;
+        input.Filter.ShowLq = true;
+        input.Filter.ShowW = true;
+        input.Filter.ShowWq = true;
+        input.Filter.ShowDistributionChart = true;
+        input.Filter.ShowFormulas = true;
+        RecalculateResults();
+    }
+
+    private void ResetMetrics()
+    {
+        input.Filter.ShowRho = true;
+        input.Filter.ShowP0 = true;
+        input.Filter.ShowL = true;
+        input.Filter.ShowLq = true;
+        input.Filter.ShowW = true;
+        input.Filter.ShowWq = true;
+        input.Filter.ShowDistributionChart = false;
+        input.Filter.ShowFormulas = false;
+        RecalculateResults();
+    }
+
+    private double GetMaxProbability()
+    {
+        if (!result.StateProbabilities.Any()) return 1.0;
+        return result.StateProbabilities.Max(s => s.Probability);
+    }
+
+    private string GetUtilizationClass(double rho)
+    {
+        if (rho >= 1.0) return "accent-rose";
+        if (rho > 0.85) return "accent-amber";
+        return "accent-emerald";
+    }
+
+    private string GetUtilizationColor(double rho)
+    {
+        if (rho >= 1.0) return "#f43f5e";
+        if (rho > 0.85) return "#f59e0b";
+        return "#10b981";
+    }
+}

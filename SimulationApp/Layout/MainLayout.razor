@@ -1,0 +1,46 @@
+@inherits LayoutComponentBase
+
+<div class="app-container">
+    <!-- Top Navigation Bar -->
+    <header class="top-navbar">
+        <a href="" class="brand-badge">
+            <div class="brand-icon">
+                <i class="bi bi-stack"></i>
+            </div>
+            <div>
+                <div class="brand-title">QueueSim Studio</div>
+                <div class="brand-subtitle">C# Simulation & Modelling Suite</div>
+            </div>
+        </a>
+
+        <nav class="nav-links">
+            <NavLink class="nav-tab" href="" Match="NavLinkMatch.All">
+                <i class="bi bi-house"></i>
+                <span>Home Hub</span>
+            </NavLink>
+            <NavLink class="nav-tab" href="calculator">
+                <i class="bi bi-calculator"></i>
+                <span>Queuing Calculator</span>
+                <span class="tab-badge">Active</span>
+            </NavLink>
+            <NavLink class="nav-tab" href="simulator">
+                <i class="bi bi-play-circle"></i>
+                <span>Discrete Simulator</span>
+                <span class="tab-badge upcoming">Phase 2</span>
+            </NavLink>
+        </nav>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+        @Body
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 max-w-1400 mx-auto">
+            <span><strong>(CS-575) Modelling and Simulation</strong> &copy; 2026 — Incharge: <strong>Dr. Shaista Rais</strong></span>
+            <span>Group Project | Built with <strong class="text-primary">.NET 8 & Blazor WebAssembly (C#)</strong></span>
+        </div>
+    </footer>
+</div>
