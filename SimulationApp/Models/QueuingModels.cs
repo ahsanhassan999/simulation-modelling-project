@@ -4,7 +4,10 @@ public enum QueuingModelType
 {
     MM1, // M/M/1
     MG1, // M/G/1
-    GG1  // G/G/1
+    GG1, // G/G/1
+    MMC, // M/M/c
+    MGC, // M/G/c
+    GGC  // G/G/c
 }
 
 public enum DistributionType
@@ -138,6 +141,12 @@ public class QueuingInput
 {
     public QueuingModelType ModelType { get; set; } = QueuingModelType.MM1;
 
+    /// <summary>
+    /// Number of parallel identical servers (c >= 1).
+    /// Used for M/M/c, M/G/c, G/G/c. Defaults to 2 when switching to a multi-server model.
+    /// </summary>
+    public int NumberOfServers { get; set; } = 2;
+
     public DistributionBlockData ArrivalData { get; set; } = new()
     {
         DistType = DistributionType.Exponential,
@@ -201,18 +210,21 @@ public class DistributionComparisonItem
 public class QueuingResult
 {
     public QueuingModelType ModelType { get; set; }
+    public int NumberOfServers { get; set; } = 1;
     public bool IsStable { get; set; } = true;
     public string? ErrorMessage { get; set; }
 
     // Rates in standard per-minute
     public double Lambda { get; set; }
     public double Mu { get; set; }
+    public double TotalServiceCapacity { get; set; } // c * mu
     public double MeanArrivalMin { get; set; }
     public double MeanServiceMin { get; set; }
 
     // Core Metrics
-    public double Rho { get; set; }
-    public double P0 { get; set; }
+    public double Rho { get; set; } // Traffic intensity = lambda / (c * mu)
+    public double P0 { get; set; } // Probability all servers idle
+    public double PWait { get; set; } // Erlang-C delay probability (probability an arrival must wait in queue)
     public double L { get; set; }
     public double Lq { get; set; }
     public double W { get; set; }

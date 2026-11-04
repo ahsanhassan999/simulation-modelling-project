@@ -67,14 +67,14 @@
                     </div>
                     <div class="card-title-lg">Queuing Calculator</div>
                     <p class="card-desc mb-3">
-                        Compute exact steady-state analytical performance metrics for single-server models with <strong>split-screen live recalculations</strong>.
+                        Compute exact steady-state analytical performance metrics for single-server &amp; multi-server queuing models with <strong>split-screen live recalculations</strong>.
                     </p>
                     <ul class="text-secondary fs-7 ps-3 mb-4">
-                        <li><strong class="text-light">M/M/1</strong>: Exact Poisson / Exponential steady state equations</li>
-                        <li><strong class="text-light">M/G/1</strong>: Pollaczek–Khinchine formula for arbitrary service distributions</li>
-                        <li><strong class="text-light">G/G/1</strong>: Kingman's heavy-traffic approximation for general arrival & service</li>
-                        <li><strong class="text-light">Instant Detection</strong>: Pre-calculate instability warning when λ ≥ μ</li>
-                        <li><strong class="text-light">Multi-Distribution Comparison</strong>: Side-by-side variance analysis</li>
+                        <li><strong class="text-light">Single-Server</strong>: M/M/1, M/G/1 (Pollaczek–Khinchine), G/G/1 (Kingman)</li>
+                        <li><strong class="text-light">Multi-Server (c ≥ 2)</strong>: M/M/c (Erlang-C), M/G/c (Lee-Longton), G/G/c (Whitt)</li>
+                        <li><strong class="text-light">Parallel Server Analytics</strong>: Delay probability P(Wait &gt; 0), Erlang-C C(c, r), system capacity cμ</li>
+                        <li><strong class="text-light">Instant Detection</strong>: Pre-calculate instability warning when λ ≥ cμ</li>
+                        <li><strong class="text-light">Multi-Distribution Comparison</strong>: Side-by-side variance &amp; coefficient of variation analysis</li>
                     </ul>
                 </div>
                 <div>

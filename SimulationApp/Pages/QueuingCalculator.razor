@@ -40,43 +40,100 @@
         <div class="card-panel mb-4">
             <div class="card-panel-header">
                 <div class="card-panel-title">
-                    <i class="bi bi-diagram-3 text-info"></i> 1. Select Model Type
+                    <i class="bi bi-diagram-3 text-info"></i> 1. Select Model Type & Architecture
                 </div>
                 <span class="tag-badge tag-badge-info font-monospace">
                     Kendall: @GetKendallNotation()
                 </span>
             </div>
 
-            <div class="row g-3 align-items-center">
+            <div class="row g-3 align-items-center mb-3">
                 <div class="col-md-5">
-                    <label class="param-label mb-1">Type Kendall Notation (e.g. M/M/1, M/G/1, G/G/1):</label>
+                    <label class="param-label mb-1">Type Kendall Notation (e.g. M/M/1, M/M/c, M/G/c, G/G/c):</label>
                     <div class="input-group">
                         <span class="input-group-text bg-dark border-secondary text-muted font-monospace">/</span>
                         <input type="text" class="custom-number-input form-control font-monospace fw-bold text-uppercase" 
                                value="@kendallInputText" 
                                @oninput="OnKendallTextTyped" 
-                               placeholder="M/M/1" />
+                               placeholder="M/M/1 or M/M/c" />
                     </div>
                 </div>
 
                 <div class="col-md-7">
-                    <label class="param-label mb-1">Or Choose Model:</label>
-                    <div class="d-flex gap-2">
-                        <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
-                                @onclick="() => SwitchModel(QueuingModelType.MM1)">
-                            M/M/1
-                        </button>
-                        <button class="btn @(input.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
-                                @onclick="() => SwitchModel(QueuingModelType.MG1)">
-                            M/G/1
-                        </button>
-                        <button class="btn @(input.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1"
-                                @onclick="() => SwitchModel(QueuingModelType.GG1)">
-                            G/G/1
-                        </button>
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label class="param-label mb-1 text-muted fs-8 text-uppercase">Single-Server (c = 1):</label>
+                            <div class="d-flex gap-2">
+                                <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.MM1)">
+                                    M/M/1
+                                </button>
+                                <button class="btn @(input.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.MG1)">
+                                    M/G/1
+                                </button>
+                                <button class="btn @(input.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.GG1)">
+                                    G/G/1
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <label class="param-label mb-1 text-info fs-8 text-uppercase">Multi-Server (c ≥ 2 Servers):</label>
+                            <div class="d-flex gap-2">
+                                <button class="btn @(input.ModelType == QueuingModelType.MMC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.MMC)">
+                                    M/M/c
+                                </button>
+                                <button class="btn @(input.ModelType == QueuingModelType.MGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.MGC)">
+                                    M/G/c
+                                </button>
+                                <button class="btn @(input.ModelType == QueuingModelType.GGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info") flex-grow-1 btn-sm py-2"
+                                        @onclick="() => SwitchModel(QueuingModelType.GGC)">
+                                    G/G/c
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            @if (IsMultiServerModel())
+            {
+                <div class="p-3 rounded-2 bg-dark bg-opacity-50 border border-info border-opacity-25 mt-3">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-5">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-hdd-rack-fill text-info fs-4"></i>
+                                <div>
+                                    <label class="param-label mb-0 fw-bold text-white">Parallel Servers (c)</label>
+                                    <div class="fs-8 text-muted">Number of identical service channels</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="input-group" style="max-width: 180px;">
+                                    <button class="btn btn-outline-secondary" type="button" @onclick="() => AdjustServerCount(-1)">
+                                        <i class="bi bi-dash"></i>
+                                    </button>
+                                    <input type="number" class="custom-number-input form-control text-center fw-bold text-info" 
+                                           min="2" max="100" 
+                                           @bind="input.NumberOfServers" 
+                                           @bind:after="OnServerCountChanged" />
+                                    <button class="btn btn-outline-secondary" type="button" @onclick="() => AdjustServerCount(1)">
+                                        <i class="bi bi-plus"></i>
+                                    </button>
+                                </div>
+                                <div class="fs-8 text-secondary">
+                                    Total System Capacity: <strong class="text-white">@GetLiveTotalCapacity().ToString("0.00")/min</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
         </div>
 
         <!-- Real-Time Immediate Stability Indicator -->
@@ -85,13 +142,14 @@
             <div class="alert alert-danger d-flex align-items-center gap-3 p-3 rounded-3 mb-4 border border-danger shadow-sm">
                 <i class="bi bi-exclamation-triangle-fill fs-2 text-danger flex-shrink-0"></i>
                 <div>
-                    <h6 class="fw-bold mb-1 text-danger">⚠️ System Unstable Detected: Traffic Intensity ρ = @GetLiveRho().ToString("0.000") (λ ≥ μ)</h6>
+                    <h6 class="fw-bold mb-1 text-danger">⚠️ System Unstable Detected: Traffic Intensity ρ = @GetLiveRho().ToString("0.000") (λ ≥ @(IsMultiServerModel() ? "c × μ" : "μ"))</h6>
                     <div class="fs-7 text-light">
-                        Current arrival rate <strong>λ = @GetLiveLambda().ToString("0.00")/min</strong> meets or exceeds service capacity <strong>μ = @GetLiveMu().ToString("0.00")/min</strong>.
-                        Customers arrive faster than the server can complete services, meaning <strong>the queue will grow indefinitely without reaching steady-state</strong>!
+                        Current arrival rate <strong>λ = @GetLiveLambda().ToString("0.00")/min</strong> meets or exceeds total service capacity 
+                        <strong>@(IsMultiServerModel() ? $"c×μ = {input.NumberOfServers}×{GetLiveMu():F2} = {GetLiveTotalCapacity():F2}/min" : $"μ = {GetLiveMu():F2}/min")</strong>.
+                        Customers arrive faster than the @(IsMultiServerModel() ? $"{input.NumberOfServers} parallel servers" : "server") can complete services, meaning <strong>the queue will grow indefinitely without reaching steady-state</strong>!
                     </div>
                     <div class="fs-8 text-secondary mt-1">
-                        💡 <em>Tip: Increase the service rate (μ) or decrease the arrival rate (λ) so that λ &lt; μ.</em>
+                        💡 <em>Tip: Increase the service rate (μ), @(IsMultiServerModel() ? "add more servers (c), " : "switch to a multi-server model (M/M/c), ") or decrease arrival rate (λ).</em>
                     </div>
                 </div>
             </div>
@@ -103,6 +161,10 @@
                     <i class="bi bi-speedometer2 me-1 text-info"></i> Real-time Rates:
                     <strong class="text-light">λ = @GetLiveLambda().ToString("0.00")/min</strong> | 
                     <strong class="text-light">μ = @GetLiveMu().ToString("0.00")/min</strong>
+                    @if (IsMultiServerModel())
+                    {
+                        <span> | <strong class="text-info">c = @input.NumberOfServers servers</strong> (Cap = @GetLiveTotalCapacity().ToString("0.00")/min)</span>
+                    }
                 </span>
                 <span class="tag-badge @(GetLiveRho() > 0.85 ? "tag-badge-warning" : "tag-badge-success")">
                     Traffic Intensity ρ = @((GetLiveRho() * 100).ToString("0.0"))% (Stable)
@@ -134,11 +196,11 @@
                             <i class="bi bi-box-arrow-in-right me-1"></i> 2. Arrival Configuration
                         </div>
                         <span class="tag-badge tag-badge-dark">
-                            @(input.ModelType == QueuingModelType.GG1 ? "General Arrival" : "Poisson (Exponential)")
+                            @(HasGeneralArrival() ? "General Arrival (G)" : "Poisson / Exponential (M)")
                         </span>
                     </div>
 
-                    @if (input.ModelType == QueuingModelType.GG1)
+                    @if (HasGeneralArrival())
                     {
                         <div class="mb-3">
                             <label class="param-label mb-1">Arrival Distribution</label>
@@ -152,7 +214,7 @@
                         </div>
                     }
 
-                    @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Uniform)
+                    @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Uniform)
                     {
                         <div class="row g-2 mb-3">
                             <div class="col-6">
@@ -196,7 +258,7 @@
                             </div>
                         </div>
 
-                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Normal)
+                        @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Normal)
                         {
                             <div class="mb-3">
                                 <label class="param-label mb-1">Arrival Variation Type</label>
@@ -214,7 +276,7 @@
                             </div>
                         }
 
-                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Gamma)
+                        @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Gamma)
                         {
                             <div class="mb-3">
                                 <label class="param-label mb-1">Gamma Shape Parameter (k)</label>
@@ -233,11 +295,11 @@
                             <i class="bi bi-gear-wide-connected me-1"></i> 3. Service Configuration
                         </div>
                         <span class="tag-badge tag-badge-dark">
-                            @(input.ModelType == QueuingModelType.MM1 ? "Exponential" : "General Service")
+                            @(HasGeneralService() ? "General Service (G)" : "Exponential (M)")
                         </span>
                     </div>
 
-                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    @if (HasGeneralService())
                     {
                         <div class="mb-3">
                             <label class="param-label mb-1">Primary Service Distribution</label>
@@ -251,7 +313,7 @@
                         </div>
                     }
 
-                    @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Uniform)
+                    @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Uniform)
                     {
                         <div class="row g-2 mb-3">
                             <div class="col-6">
@@ -295,7 +357,7 @@
                             </div>
                         </div>
 
-                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Normal)
+                        @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Normal)
                         {
                             <div class="mb-3">
                                 <label class="param-label mb-1">Service Variation Type</label>
@@ -313,7 +375,7 @@
                             </div>
                         }
 
-                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Gamma)
+                        @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Gamma)
                         {
                             <div class="mb-3">
                                 <label class="param-label mb-1">Gamma Shape Parameter (k)</label>
@@ -323,7 +385,7 @@
                     }
 
                     <!-- Multi-Distribution Checkmarks -->
-                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    @if (HasGeneralService())
                     {
                         <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
                             <label class="param-label mb-2 fw-semibold text-light">
@@ -459,8 +521,8 @@
 
                     <!-- Model Switcher inside Split View -->
                     <div class="my-3">
-                        <label class="param-label mb-1">Select Queuing Model</label>
-                        <div class="btn-group w-100 btn-group-sm" role="group">
+                        <label class="param-label mb-1 fs-8 text-uppercase text-muted">Single-Server (c = 1):</label>
+                        <div class="btn-group w-100 btn-group-sm mb-2" role="group">
                             <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
                                     @onclick="() => SwitchModelAndRecalculate(QueuingModelType.MM1)">M/M/1</button>
                             <button class="btn @(input.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
@@ -468,7 +530,41 @@
                             <button class="btn @(input.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
                                     @onclick="() => SwitchModelAndRecalculate(QueuingModelType.GG1)">G/G/1</button>
                         </div>
+                        <label class="param-label mb-1 fs-8 text-uppercase text-info">Multi-Server (c ≥ 2):</label>
+                        <div class="btn-group w-100 btn-group-sm" role="group">
+                            <button class="btn @(input.ModelType == QueuingModelType.MMC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.MMC)">M/M/c</button>
+                            <button class="btn @(input.ModelType == QueuingModelType.MGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.MGC)">M/G/c</button>
+                            <button class="btn @(input.ModelType == QueuingModelType.GGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                                    @onclick="() => SwitchModelAndRecalculate(QueuingModelType.GGC)">G/G/c</button>
+                        </div>
                     </div>
+
+                    @if (IsMultiServerModel())
+                    {
+                        <div class="mb-3 p-2 rounded-2 bg-dark border border-info border-opacity-25">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fs-8 text-info fw-bold"><i class="bi bi-hdd-rack-fill me-1"></i> Parallel Servers (c):</span>
+                                <span class="param-val-badge">@input.NumberOfServers channels</span>
+                            </div>
+                            <div class="input-group input-group-sm">
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServerCountAndRecalculate(-1)">
+                                    <i class="bi bi-dash"></i>
+                                </button>
+                                <input type="number" class="custom-number-input form-control text-center fw-bold text-info" 
+                                       min="2" max="100" 
+                                       value="@input.NumberOfServers" 
+                                       @oninput="OnLiveServerCountInput" />
+                                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServerCountAndRecalculate(1)">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                            </div>
+                            <div class="fs-8 text-muted mt-1 text-center">
+                                Total Cap (c×μ) = <strong class="text-white">@GetLiveTotalCapacity().ToString("0.00")/min</strong>
+                            </div>
+                        </div>
+                    }
 
                     <!-- Live Stability Status Indicator -->
                     <div class="mb-3">
@@ -500,7 +596,7 @@
                             <span class="param-val-badge">@GetLiveLambda().ToString("0.00")/min</span>
                         </div>
 
-                        @if (input.ModelType == QueuingModelType.GG1)
+                        @if (HasGeneralArrival())
                         {
                             <div class="mb-2">
                                 <label class="fs-8 text-secondary mb-1">Arrival Distribution</label>
@@ -516,7 +612,7 @@
                             </div>
                         }
 
-                        @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Uniform)
+                        @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Uniform)
                         {
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
@@ -567,7 +663,7 @@
                                 </button>
                             </div>
 
-                            @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Normal)
+                            @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Normal)
                             {
                                 <div class="mt-2">
                                     <label class="fs-8 text-secondary mb-1">Variance / StDev</label>
@@ -577,7 +673,7 @@
                                 </div>
                             }
 
-                            @if (input.ModelType == QueuingModelType.GG1 && input.ArrivalData.DistType == DistributionType.Gamma)
+                            @if (HasGeneralArrival() && input.ArrivalData.DistType == DistributionType.Gamma)
                             {
                                 <div class="mt-2">
                                     <label class="fs-8 text-secondary mb-1">Gamma Shape (k)</label>
@@ -598,7 +694,7 @@
                             <span class="param-val-badge">@GetLiveMu().ToString("0.00")/min</span>
                         </div>
 
-                        @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                        @if (HasGeneralService())
                         {
                             <div class="mb-2">
                                 <label class="fs-8 text-secondary mb-1">Service Distribution</label>
@@ -614,7 +710,7 @@
                             </div>
                         }
 
-                        @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Uniform)
+                        @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Uniform)
                         {
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
@@ -665,7 +761,7 @@
                                 </button>
                             </div>
 
-                            @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Normal)
+                            @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Normal)
                             {
                                 <div class="mt-2">
                                     <label class="fs-8 text-secondary mb-1">Variance / StDev</label>
@@ -675,7 +771,7 @@
                                 </div>
                             }
 
-                            @if ((input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1) && input.ServiceData.DistType == DistributionType.Gamma)
+                            @if (HasGeneralService() && input.ServiceData.DistType == DistributionType.Gamma)
                             {
                                 <div class="mt-2">
                                     <label class="fs-8 text-secondary mb-1">Gamma Shape (k)</label>
@@ -688,7 +784,7 @@
                     </div>
 
                     <!-- Multi-Distribution Checkmarks (Interactive in Split View) -->
-                    @if (input.ModelType == QueuingModelType.MG1 || input.ModelType == QueuingModelType.GG1)
+                    @if (HasGeneralService())
                     {
                         <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
                             <label class="param-label mb-2 fw-semibold text-light">
@@ -834,6 +930,34 @@
                                                 @result.L.ToString("0.00")
                                             </div>
                                             <div class="kpi-sub">Average number of customers in system</div>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (IsMultiServerModel())
+                                {
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-rose">
+                                            <div class="kpi-title">
+                                                <span>Delay Prob P(Wait > 0)</span>
+                                                <i class="bi bi-person-fill-exclamation"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @((result.PWait * 100).ToString("0.1"))%
+                                            </div>
+                                            <div class="kpi-sub">Erlang-C probability arriving customer waits</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="kpi-card accent-cyan">
+                                            <div class="kpi-title">
+                                                <span>Total Capacity (c×μ)</span>
+                                                <i class="bi bi-lightning-charge-fill"></i>
+                                            </div>
+                                            <div class="kpi-value">
+                                                @result.TotalServiceCapacity.ToString("0.00")
+                                            </div>
+                                            <div class="kpi-sub">@result.NumberOfServers servers × @result.Mu.ToString("0.00")/min</div>
                                         </div>
                                     </div>
                                 }
@@ -1084,21 +1208,42 @@
 
     private double GetLiveLambda() => input.ArrivalData.GetEffectiveRatePerMin();
     private double GetLiveMu() => input.ServiceData.GetEffectiveRatePerMin();
+    private int GetLiveServerCount() => IsMultiServerModel() ? Math.Max(1, input.NumberOfServers) : 1;
+    private double GetLiveTotalCapacity() => GetLiveServerCount() * GetLiveMu();
     private double GetLiveRho()
     {
-        double mu = GetLiveMu();
-        return mu > 0 ? (GetLiveLambda() / mu) : 0;
+        double totalCap = GetLiveTotalCapacity();
+        return totalCap > 0 ? (GetLiveLambda() / totalCap) : 0;
     }
     private bool IsLiveUnstable()
     {
         double lam = GetLiveLambda();
-        double mu = GetLiveMu();
-        return lam > 0 && mu > 0 && mu <= lam;
+        double totalCap = GetLiveTotalCapacity();
+        return lam > 0 && totalCap > 0 && lam >= totalCap;
     }
+
+    private bool IsMultiServerModel() =>
+        input.ModelType == QueuingModelType.MMC ||
+        input.ModelType == QueuingModelType.MGC ||
+        input.ModelType == QueuingModelType.GGC;
+
+    private bool HasGeneralArrival() =>
+        input.ModelType == QueuingModelType.GG1 ||
+        input.ModelType == QueuingModelType.GGC;
+
+    private bool HasGeneralService() =>
+        input.ModelType == QueuingModelType.MG1 ||
+        input.ModelType == QueuingModelType.GG1 ||
+        input.ModelType == QueuingModelType.MGC ||
+        input.ModelType == QueuingModelType.GGC;
 
     private void SwitchModel(QueuingModelType type)
     {
         input.ModelType = type;
+        if (IsMultiServerModel() && input.NumberOfServers < 2)
+        {
+            input.NumberOfServers = 2;
+        }
         kendallInputText = GetKendallNotation();
         validationErrors.Clear();
     }
@@ -1109,30 +1254,111 @@
         RecalculateResults();
     }
 
+    private void AdjustServerCount(int delta)
+    {
+        input.NumberOfServers = Math.Clamp(input.NumberOfServers + delta, 2, 100);
+        kendallInputText = GetKendallNotation();
+    }
+
+    private void AdjustServerCountAndRecalculate(int delta)
+    {
+        AdjustServerCount(delta);
+        RecalculateResults();
+    }
+
+    private void OnServerCountChanged()
+    {
+        input.NumberOfServers = Math.Clamp(input.NumberOfServers, 2, 100);
+        kendallInputText = GetKendallNotation();
+    }
+
+    private void OnLiveServerCountInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int val))
+        {
+            input.NumberOfServers = Math.Clamp(val, 2, 100);
+            kendallInputText = GetKendallNotation();
+            RecalculateResults();
+        }
+    }
+
     private string GetKendallNotation() => input.ModelType switch
     {
         QueuingModelType.MM1 => "M/M/1",
         QueuingModelType.MG1 => "M/G/1",
         QueuingModelType.GG1 => "G/G/1",
+        QueuingModelType.MMC => $"M/M/{input.NumberOfServers}",
+        QueuingModelType.MGC => $"M/G/{input.NumberOfServers}",
+        QueuingModelType.GGC => $"G/G/{input.NumberOfServers}",
         _ => "M/M/1"
     };
 
     private void OnKendallTextTyped(ChangeEventArgs e)
     {
         kendallInputText = e.Value?.ToString() ?? "";
-        string cleaned = kendallInputText.Trim().ToUpper();
+        string cleaned = kendallInputText.Trim().ToUpper().Replace(" ", "");
 
-        if (cleaned.StartsWith("M/M") || cleaned == "MM1" || cleaned == "M/M/1")
+        // Check for server count suffix (e.g. M/M/3, MMC, G/G/5)
+        int parsedC = 2;
+        bool hasSpecificC = false;
+
+        var parts = cleaned.Split('/');
+        if (parts.Length == 3 && int.TryParse(parts[2], out int cVal))
         {
-            input.ModelType = QueuingModelType.MM1;
+            parsedC = Math.Clamp(cVal, 1, 100);
+            hasSpecificC = true;
         }
-        else if (cleaned.StartsWith("M/G") || cleaned == "MG1" || cleaned == "M/G/1")
+
+        if (cleaned.StartsWith("M/M") || cleaned.StartsWith("MM"))
         {
-            input.ModelType = QueuingModelType.MG1;
+            if (hasSpecificC && parsedC > 1)
+            {
+                input.ModelType = QueuingModelType.MMC;
+                input.NumberOfServers = parsedC;
+            }
+            else if (cleaned == "MMC" || cleaned == "M/M/C")
+            {
+                input.ModelType = QueuingModelType.MMC;
+                if (input.NumberOfServers < 2) input.NumberOfServers = 2;
+            }
+            else
+            {
+                input.ModelType = QueuingModelType.MM1;
+            }
         }
-        else if (cleaned.StartsWith("G/G") || cleaned == "GG1" || cleaned == "G/G/1")
+        else if (cleaned.StartsWith("M/G") || cleaned.StartsWith("MG"))
         {
-            input.ModelType = QueuingModelType.GG1;
+            if (hasSpecificC && parsedC > 1)
+            {
+                input.ModelType = QueuingModelType.MGC;
+                input.NumberOfServers = parsedC;
+            }
+            else if (cleaned == "MGC" || cleaned == "M/G/C")
+            {
+                input.ModelType = QueuingModelType.MGC;
+                if (input.NumberOfServers < 2) input.NumberOfServers = 2;
+            }
+            else
+            {
+                input.ModelType = QueuingModelType.MG1;
+            }
+        }
+        else if (cleaned.StartsWith("G/G") || cleaned.StartsWith("GG"))
+        {
+            if (hasSpecificC && parsedC > 1)
+            {
+                input.ModelType = QueuingModelType.GGC;
+                input.NumberOfServers = parsedC;
+            }
+            else if (cleaned == "GGC" || cleaned == "G/G/C")
+            {
+                input.ModelType = QueuingModelType.GGC;
+                if (input.NumberOfServers < 2) input.NumberOfServers = 2;
+            }
+            else
+            {
+                input.ModelType = QueuingModelType.GG1;
+            }
         }
     }
 
@@ -1329,7 +1555,8 @@
 
         if (IsLiveUnstable())
         {
-            validationErrors.Add($"System is unstable (λ ≥ μ). Traffic intensity ρ = {GetLiveRho():F3}. The queue will grow indefinitely. Please ensure service rate exceeds arrival rate.");
+            string capLabel = IsMultiServerModel() ? $"total capacity c×μ = {GetLiveTotalCapacity():F2}/min ({input.NumberOfServers} servers)" : "service rate μ";
+            validationErrors.Add($"System is unstable (λ ≥ {(IsMultiServerModel() ? "c×μ" : "μ")}). Traffic intensity ρ = {GetLiveRho():F3}. The queue will grow indefinitely. Please ensure {capLabel} exceeds arrival rate λ = {GetLiveLambda():F2}/min.");
         }
 
         return !validationErrors.Any();
