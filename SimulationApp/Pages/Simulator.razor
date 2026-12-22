@@ -1,0 +1,1168 @@
+@page "/simulator"
+@page "/onederland"
+@using System.Globalization
+@using System.Text
+@using SimulationApp.Components.Simulator
+@implements IDisposable
+@inject DiscreteEventSimulatorService SimService
+@inject OnederlandSimulatorService RideSimService
+@inject QueuingCalculatorService CalcService
+@inject SimulationStateService StateService
+@inject IJSRuntime JS
+
+<div class="calculator-view-container max-w-1400 mx-auto">
+    <!-- Top Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+        <div>
+            <a href="" class="text-secondary text-decoration-none fs-7 mb-1 d-inline-block">
+                <i class="bi bi-house me-1"></i> Operations Research Studio
+            </a>
+            <h2 class="fw-bold mb-0 text-white">
+                @(pageState == "results" ? "📈 Simulation Results" : "🎢 Onederland Simulation Studio")
+            </h2>
+            @if (pageState == "results" && activeBatch is not null)
+            {
+                <div class="text-secondary fs-8 mt-1">
+                    @activeBatch.RepresentativeRun.Metrics.TotalServed customer(s) served over @activeBatch.RepresentativeRun.Metrics.TotalClockTime.ToString("0.00") min
+                    | @activeBatch.Config.EffectiveServerCount server(s)
+                    | Arrivals: @activeBatch.Config.QueuingInput.ArrivalData.DistType
+                    | Service: @activeBatch.Config.QueuingInput.ServiceData.DistType
+                    | Discipline: @GetDisciplineShort(activeBatch.Config.QueuingInput.Discipline)
+                    | Seed: @(activeBatch.Config.Seed?.ToString() ?? "Auto")
+                </div>
+            }
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            @if (pageState == "results")
+            {
+                <button type="button" class="btn btn-sm btn-outline-light" @onclick='() => pageState = "setup"'>
+                    <i class="bi bi-arrow-left me-1"></i> New Simulation
+                </button>
+            }
+            <a href="calculator" class="btn btn-sm btn-outline-info">
+                <i class="bi bi-calculator me-1"></i> Go to Calculator
+            </a>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger py-2 px-3 mb-4 fs-7">
+            <i class="bi bi-exclamation-octagon me-1"></i> @errorMessage
+        </div>
+    }
+
+    @* ==========================================================
+       VIEW 1: UNIFIED INITIAL SETUP WIZARD
+       ========================================================== *@
+    @if (pageState == "setup")
+    {
+        <!-- STEP 1: Select Rides (Multi-select for comparison) -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+                <div class="card-panel-title">
+                    <i class="bi bi-check2-square text-info"></i> 1. Select Ride(s) to Simulate or Compare
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="tag-badge tag-badge-info font-monospace">@SelectedRideCount selected</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fs-8" @onclick="SelectAllRides">Select All 3</button>
+                </div>
+            </div>
+            <p class="text-secondary fs-8 mt-2 mb-3">
+                Select <strong>one ride</strong> to configure and simulate it individually, or select <strong>multiple rides</strong> to run and compare them side by side.
+            </p>
+
+            <div class="row g-3">
+                @foreach (var ride in rideSelections)
+                {
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 h-100 border @(ride.IsSelected ? "border-info bg-info bg-opacity-10" : "border-secondary border-opacity-25 bg-dark bg-opacity-50")"
+                             style="cursor: pointer; transition: all 0.15s ease;"
+                             @onclick="() => ToggleRide(ride)">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="fw-bold text-white fs-6">@ride.Icon @ride.DisplayName</div>
+                                <i class="bi @(ride.IsSelected ? "bi-check-circle-fill text-info fs-5" : "bi-circle text-muted fs-5")"></i>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <span class="tag-badge tag-badge-dark font-monospace fs-8">@ride.ModelLabel</span>
+                                <span class="tag-badge tag-badge-warning font-monospace fs-8">Cap @ride.MaxCapacity</span>
+                            </div>
+                            <div class="fs-8 text-secondary">
+                                Default IAT: <strong class="text-light">@ride.DefaultIatDist</strong> (mean @ride.MeanIatMin.ToString("0.00")m)<br />
+                                Service: <strong class="text-light">2.00 min</strong> (fixed Deterministic)
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- STEP 2: General Settings & Batch Processing -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                <div class="card-panel-title">
+                    <i class="bi bi-sliders text-success"></i> 2. General Settings &amp; Batch Processing
+                </div>
+                <span class="tag-badge tag-badge-dark font-monospace">Time Unit: Minutes</span>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Number of Servers / Rides (c)</label>
+                    <input type="number" class="custom-number-input form-control" min="1" max="20" @bind="serverCount" />
+                    <div class="fs-8 text-muted mt-1">1 = single server. 2+ enables multi-server (M/M/c, M/G/c, G/G/c).</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Number of Customers / Groups</label>
+                    <input type="number" class="custom-number-input form-control" min="10" max="10000" step="10" @bind="maxCustomers" />
+                    <div class="fs-8 text-muted mt-1">Simulation stops once this many arrive or duration ends.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Simulation Duration (Minutes)</label>
+                    <input type="number" class="custom-number-input form-control" min="15" max="10000" step="15" @bind="simulationDurationMin" />
+                    <div class="fs-8 text-muted mt-1">E.g., 480 min = 8 hours park operation.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Random Seed</label>
+                    <div class="input-group">
+                        <input type="number" class="custom-number-input form-control" @bind="seed" />
+                        <button type="button" class="btn btn-outline-secondary" title="Randomize Seed" @onclick="() => seed = Random.Shared.Next(1, 100000)">
+                            <i class="bi bi-shuffle"></i>
+                        </button>
+                    </div>
+                    <div class="fs-8 text-muted mt-1">Same seed = identical random sequence every run.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Replications (Monte Carlo)</label>
+                    <input type="number" class="custom-number-input form-control" min="1" max="100" @bind="replications" />
+                    <div class="fs-8 text-muted mt-1">Used for 95% confidence interval comparison.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="param-label mb-1">Warm-Up Period (Minutes)</label>
+                    <input type="number" class="custom-number-input form-control" min="0" max="240" step="5" @bind="warmUpMin" />
+                    <div class="fs-8 text-muted mt-1">0 keeps every customer from t = 0 in the table.</div>
+                </div>
+            </div>
+
+            <!-- Batch Processing & Priority Row -->
+            <div class="row g-3 mt-3 pt-3 border-top border-secondary border-opacity-25">
+                <div class="col-md-6">
+                    <div class="p-3 rounded-3 bg-dark bg-opacity-50 border border-warning border-opacity-25 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold text-warning fs-7"><i class="bi bi-people-fill me-1"></i> Batch Processing Options</span>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="batchToggle" @bind="enableBatchProcessing" />
+                                <label class="form-check-label fs-8 text-light" for="batchToggle">@(enableBatchProcessing ? "Enabled" : "Single")</label>
+                            </div>
+                        </div>
+                        @if (enableBatchProcessing)
+                        {
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Batch Capacity (riders)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" min="2" max="50" @bind="batchCapacity" />
+                                </div>
+                                <div class="col-6">
+                                    <label class="fs-8 text-secondary mb-1">Max Dispatch Wait (min)</label>
+                                    <input type="number" class="custom-number-input form-control-sm" min="1" max="30" step="0.5" @bind="maxDispatchWaitMin" />
+                                </div>
+                            </div>
+                            <div class="fs-8 text-muted mt-2">
+                                Bulk group arrivals wait until batch fills or max dispatch wait is reached, then start together.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="fs-8 text-muted">
+                                Standard single-customer discrete-event simulation (one arrival, one service at a time).
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="p-3 rounded-3 bg-dark bg-opacity-50 border border-success border-opacity-25 h-100">
+                        <label class="fw-bold text-success fs-7 mb-2 d-block">
+                            <i class="bi bi-flag-fill me-1"></i> Queue Discipline (With / Without Priority)
+                        </label>
+                        <select class="custom-number-input form-select form-select-sm mb-2" @bind="discipline">
+                            <option value="@QueueDiscipline.WithoutPriorityFIFO">Without Priority (FIFO)</option>
+                            <option value="@QueueDiscipline.WithPriorityNonPreemptive">With Priority — Non-Preemptive</option>
+                            <option value="@QueueDiscipline.WithPriorityPreemptive">With Priority — Preemptive</option>
+                        </select>
+                        @if (discipline != QueueDiscipline.WithoutPriorityFIFO)
+                        {
+                            <div class="row g-2">
+                                @foreach (var cls in priorityClasses.OrderBy(c => c.PriorityLevel))
+                                {
+                                    <div class="col-4">
+                                        <label class="fs-8 text-secondary mb-1">P@(cls.PriorityLevel) @cls.Name.Split(' ')[0] (%)</label>
+                                        <input type="number" class="custom-number-input form-control-sm text-center" min="1" max="100" step="5" @bind="cls.ArrivalSharePercent" />
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="fs-8 text-muted">First-In, First-Out queue order. Switch above to test VIP/Priority classes.</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- STEP 3: Arrival Distribution -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                <div class="card-panel-title">
+                    <i class="bi bi-arrow-right-circle text-info"></i> 3. Arrival Distribution — How Customers / Groups Arrive
+                </div>
+                <span class="tag-badge tag-badge-info font-monospace">λ = @GetLiveLambda().ToString("0.0000") / min</span>
+            </div>
+
+            <div class="row g-2 my-2">
+                @foreach (var opt in ArrivalDistCards)
+                {
+                    bool active = arrivalDist == opt.Type;
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 rounded-3 h-100 border @(active ? "border-success bg-success bg-opacity-10" : "border-secondary border-opacity-25 bg-dark bg-opacity-50")"
+                             style="cursor: pointer;" @onclick="() => arrivalDist = opt.Type">
+                            <div class="fw-bold text-white fs-7 mb-1">@opt.Icon @opt.Title</div>
+                            <div class="fs-8 text-secondary">@opt.Desc</div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="pt-3 mt-2 border-top border-secondary border-opacity-25">
+                @if (arrivalDist == DistributionType.Uniform)
+                {
+                    <div class="row g-3" style="max-width: 480px;">
+                        <div class="col-6">
+                            <label class="param-label mb-1">Min Gap (a, min)</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0" @bind="arrUniformMin" />
+                        </div>
+                        <div class="col-6">
+                            <label class="param-label mb-1">Max Gap (b, min)</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0.1" @bind="arrUniformMax" />
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex gap-3 mb-2 fs-7">
+                        <label class="form-check-label text-light" style="cursor:pointer;">
+                            <input type="radio" class="form-check-input me-1" name="arrMode" checked="@(arrivalMode == RateMeanMode.Mean)" @onchange="() => arrivalMode = RateMeanMode.Mean" />
+                            Mean Interarrival Time
+                        </label>
+                        <label class="form-check-label text-light" style="cursor:pointer;">
+                            <input type="radio" class="form-check-input me-1" name="arrMode" checked="@(arrivalMode == RateMeanMode.Rate)" @onchange="() => arrivalMode = RateMeanMode.Rate" />
+                            Arrival Rate (λ)
+                        </label>
+                    </div>
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="param-label mb-1">@(arrivalMode == RateMeanMode.Mean ? "Mean Interarrival Time (min)" : "Arrival Rate λ (/min)")</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0.05" @bind="arrivalValue" />
+                        </div>
+                        @if (arrivalDist == DistributionType.Normal)
+                        {
+                            <div class="col-md-4">
+                                <label class="param-label mb-1">Std Dev (σ, min)</label>
+                                <input type="number" class="custom-number-input form-control" step="0.05" min="0.05" @bind="arrStdDev" />
+                            </div>
+                        }
+                        @if (arrivalDist == DistributionType.Gamma)
+                        {
+                            <div class="col-md-4">
+                                <label class="param-label mb-1">Shape (k)</label>
+                                <input type="number" class="custom-number-input form-control" step="0.1" min="0.1" @bind="arrGammaK" />
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- STEP 4: Service Distribution -->
+        <div class="card-panel mb-4">
+            <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                <div class="card-panel-title">
+                    <i class="bi bi-wrench-adjustable text-warning"></i> 4. Service Distribution — How Long Ride / Service Takes
+                </div>
+                <span class="tag-badge @(GetLiveRho() >= 1.0 ? "tag-badge-danger" : "tag-badge-success") font-monospace">
+                    μ = @GetLiveMu().ToString("0.0000") / min | ρ = @GetLiveRho().ToString("0.0000")
+                </span>
+            </div>
+
+            <div class="row g-2 my-2">
+                @foreach (var opt in ServiceDistCards)
+                {
+                    bool active = serviceDist == opt.Type;
+                    <div class="col-6 col-md">
+                        <div class="p-3 rounded-3 h-100 border @(active ? "border-success bg-success bg-opacity-10" : "border-secondary border-opacity-25 bg-dark bg-opacity-50")"
+                             style="cursor: pointer;" @onclick="() => serviceDist = opt.Type">
+                            <div class="fw-bold text-white fs-7 mb-1">@opt.Icon @opt.Title</div>
+                            <div class="fs-8 text-secondary">@opt.Desc</div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="pt-3 mt-2 border-top border-secondary border-opacity-25">
+                @if (serviceDist == DistributionType.Uniform)
+                {
+                    <div class="row g-3" style="max-width: 480px;">
+                        <div class="col-6">
+                            <label class="param-label mb-1">Min Service (a, min)</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0.1" @bind="srvUniformMin" />
+                        </div>
+                        <div class="col-6">
+                            <label class="param-label mb-1">Max Service (b, min)</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0.2" @bind="srvUniformMax" />
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex gap-3 mb-2 fs-7">
+                        <label class="form-check-label text-light" style="cursor:pointer;">
+                            <input type="radio" class="form-check-input me-1" name="srvMode" checked="@(serviceMode == RateMeanMode.Mean)" @onchange="() => serviceMode = RateMeanMode.Mean" />
+                            Mean Service Time
+                        </label>
+                        <label class="form-check-label text-light" style="cursor:pointer;">
+                            <input type="radio" class="form-check-input me-1" name="srvMode" checked="@(serviceMode == RateMeanMode.Rate)" @onchange="() => serviceMode = RateMeanMode.Rate" />
+                            Service Rate (μ)
+                        </label>
+                    </div>
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4">
+                            <label class="param-label mb-1">@(serviceMode == RateMeanMode.Mean ? "Mean Service Time (min)" : "Service Rate μ (/min)")</label>
+                            <input type="number" class="custom-number-input form-control" step="0.1" min="0.05" @bind="serviceValue" />
+                        </div>
+                        @if (serviceDist == DistributionType.Normal)
+                        {
+                            <div class="col-md-4">
+                                <label class="param-label mb-1">Std Dev (σ, min)</label>
+                                <input type="number" class="custom-number-input form-control" step="0.05" min="0.05" @bind="srvStdDev" />
+                            </div>
+                        }
+                        @if (serviceDist == DistributionType.Gamma)
+                        {
+                            <div class="col-md-4">
+                                <label class="param-label mb-1">Shape (k)</label>
+                                <input type="number" class="custom-number-input form-control" step="0.1" min="0.1" @bind="srvGammaK" />
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Run / Reset Actions -->
+        <div class="d-flex gap-3 mb-5">
+            <button type="button" class="btn btn-success btn-lg px-5 fw-bold shadow" disabled="@isRunning" @onclick="RunUnifiedSimulation">
+                @if (isRunning)
+                {
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                    <span>Running Simulation...</span>
+                }
+                else
+                {
+                    <i class="bi bi-play-fill me-1"></i>
+                    <span>@(SelectedRideCount > 1 ? $"Run & Compare {SelectedRideCount} Rides" : "Run Simulation")</span>
+                }
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-lg px-4" @onclick="ResetDefaults">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+            </button>
+        </div>
+    }
+
+    @* ==========================================================
+       VIEW 2: UNIFIED RESULTS DASHBOARD
+       ========================================================== *@
+    @if (pageState == "results")
+    {
+        <!-- Multi-Ride Comparison Table (when 2+ rides selected) -->
+        @if (rideComparisonSummaries.Count > 1)
+        {
+            <div class="card-panel mb-4 border border-warning border-opacity-25">
+                <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                    <div class="card-panel-title"><i class="bi bi-grid-3x3-gap text-warning"></i> Multi-Ride Batch Comparison</div>
+                    <span class="tag-badge tag-badge-info font-monospace">@rideComparisonSummaries.Count rides · @(enableBatchProcessing ? "Batch Mode" : "Single Mode")</span>
+                </div>
+                <div class="table-responsive mt-3">
+                    <table class="table table-dark table-hover align-middle mb-0 fs-7">
+                        <thead>
+                            <tr class="text-secondary text-uppercase fs-8">
+                                <th>Ride</th>
+                                <th class="text-end">Cap</th>
+                                <th class="text-end">Avg Wait (m)</th>
+                                <th class="text-end">Avg Queue</th>
+                                <th class="text-end">Avg Batch</th>
+                                <th class="text-end">Fill %</th>
+                                <th class="text-end">Util %</th>
+                                <th class="text-end">Riders/hr</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in rideComparisonSummaries)
+                            {
+                                <tr>
+                                    <td class="fw-bold text-white">@s.RideName</td>
+                                    <td class="text-end font-monospace">@s.Config.MaxCapacity</td>
+                                    <td class="text-end font-monospace text-warning fw-bold">@s.AvgWaitPerRiderMin.ToString("0.00")</td>
+                                    <td class="text-end font-monospace text-info">@s.AvgQueueLengthRiders.ToString("0.0")</td>
+                                    <td class="text-end font-monospace">@s.AvgBatchSize.ToString("0.0")</td>
+                                    <td class="text-end font-monospace text-success">@s.AvgFillPercent.ToString("0.0")%</td>
+                                    <td class="text-end font-monospace">@s.RideUtilizationPercent.ToString("0.0")%</td>
+                                    <td class="text-end font-monospace text-light">@s.ThroughputRidersPerHour.ToString("0.0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (rideBatchResults.Count > 1)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-25">
+                        <span class="fs-8 text-secondary text-uppercase fw-semibold me-1">Detailed Sections View:</span>
+                        <button type="button"
+                                class="btn btn-sm @(showAllRidesStacked ? "btn-warning text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                                @onclick="() => showAllRidesStacked = true">
+                            <i class="bi bi-layers me-1"></i> All Rides (@rideBatchResults.Count)
+                        </button>
+                        @foreach (var rb in rideBatchResults)
+                        {
+                            bool isCurrent = !showAllRidesStacked && activeBatch == rb.Batch;
+                            <button type="button"
+                                    class="btn btn-sm @(isCurrent ? "btn-info text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                                    @onclick="() => SelectRideResult(rb)">
+                                @rb.Icon @rb.RideName
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        <!-- Result View Tabs -->
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-sm @(activeTab == "report" ? "btn-light text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                    @onclick='() => activeTab = "report"'>
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Full Customer Report
+            </button>
+            <button type="button" class="btn btn-sm @(activeTab == "overview" ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                    @onclick='() => activeTab = "overview"'>
+                <i class="bi bi-bar-chart-steps me-1"></i> Theoretical vs Simulated
+            </button>
+            <button type="button" class="btn btn-sm @(activeTab == "animation" ? "btn-success" : "btn-dark border-secondary text-secondary")"
+                    @onclick="OpenAnimationTab">
+                <i class="bi bi-play-circle me-1"></i> Live Animation
+            </button>
+            <button type="button" class="btn btn-sm @(activeTab == "charts" ? "btn-info text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                    @onclick='() => activeTab = "charts"'>
+                <i class="bi bi-graph-up me-1"></i> Time-Series Charts
+            </button>
+            <button type="button" class="btn btn-sm @(activeTab == "trace" ? "btn-warning text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                    @onclick='() => activeTab = "trace"'>
+                <i class="bi bi-list-ul me-1"></i> Event Trace &amp; FEL
+            </button>
+        </div>
+
+        @if (activeTab == "report" && activeBatch is not null)
+        {
+            @if (showAllRidesStacked && rideBatchResults.Count > 1)
+            {
+                @foreach (var rb in rideBatchResults)
+                {
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 mb-3 rounded-3 bg-dark border border-info border-opacity-50">
+                        <h4 class="fw-bold text-white mb-0">@rb.Icon @rb.RideName — Full Simulation Report</h4>
+                        <span class="tag-badge tag-badge-info font-monospace">@rb.ModelLabel · Cap @rb.MaxCapacity · IAT @rb.MeanIat.ToString("0.00")m</span>
+                    </div>
+                    <FullSimulationReport Batch="rb.Batch" OnExportCsv="() => ExportCustomerTableCsvFor(rb.Batch, rb.RideName)" />
+                }
+            }
+            else
+            {
+                <FullSimulationReport Batch="activeBatch" OnExportCsv="ExportCustomerTableCsv" />
+            }
+        }
+
+        @if (activeTab == "overview" && activeBatch is not null)
+        {
+            @if (showAllRidesStacked && rideBatchResults.Count > 1)
+            {
+                @foreach (var rb in rideBatchResults)
+                {
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 px-3 mb-2 rounded-3 bg-dark border border-info border-opacity-50">
+                        <h5 class="fw-bold text-white mb-0">@rb.Icon @rb.RideName</h5>
+                        <span class="tag-badge tag-badge-info font-monospace">@rb.ModelLabel · Cap @rb.MaxCapacity</span>
+                    </div>
+                    <ComparisonTable Batch="rb.Batch" />
+                }
+            }
+            else
+            {
+                <ComparisonTable Batch="activeBatch" />
+            }
+
+            @if (activeBatch.PrioritySummary.Count > 0)
+            {
+                <div class="card-panel mb-4">
+                    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+                        <div class="card-panel-title">
+                            <i class="bi bi-flag-fill text-warning"></i> Priority Class Breakdown (@GetDisciplineShort(activeBatch.Config.QueuingInput.Discipline))
+                        </div>
+                        <span class="tag-badge tag-badge-info font-monospace">P1 = Highest Priority</span>
+                    </div>
+                    <div class="table-responsive mt-3">
+                        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-7">
+                            <thead>
+                                <tr class="text-secondary text-uppercase fs-8">
+                                    <th>Class</th>
+                                    <th class="text-end">Avg Served</th>
+                                    <th class="text-end">Sim Wq (m)</th>
+                                    <th class="text-end">Theory Wq (m)</th>
+                                    <th class="text-end">Sim W (m)</th>
+                                    <th class="text-end">Theory W (m)</th>
+                                    <th class="text-end">Max Wq</th>
+                                    @if (activeBatch.Config.QueuingInput.Discipline == QueueDiscipline.WithPriorityPreemptive)
+                                    {
+                                        <th class="text-end">Preemptions</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var p in activeBatch.PrioritySummary)
+                                {
+                                    var badge = p.PriorityLevel == 1 ? "tag-badge-danger" : p.PriorityLevel == 2 ? "tag-badge-warning" : "tag-badge-dark";
+                                    <tr>
+                                        <td><span class="tag-badge @badge me-1">P@(p.PriorityLevel)</span> @p.Name</td>
+                                        <td class="text-end font-monospace">@p.ServedCount</td>
+                                        <td class="text-end font-monospace text-info fw-bold">@p.AvgWq.ToString("0.000")</td>
+                                        <td class="text-end font-monospace text-warning">@(p.AnalyticalWq.HasValue ? p.AnalyticalWq.Value.ToString("0.000") : "—")</td>
+                                        <td class="text-end font-monospace text-light">@p.AvgW.ToString("0.000")</td>
+                                        <td class="text-end font-monospace text-warning">@(p.AnalyticalW.HasValue ? p.AnalyticalW.Value.ToString("0.000") : "—")</td>
+                                        <td class="text-end font-monospace text-secondary">@p.MaxWq.ToString("0.00")</td>
+                                        @if (activeBatch.Config.QueuingInput.Discipline == QueueDiscipline.WithPriorityPreemptive)
+                                        {
+                                            <td class="text-end font-monospace text-danger">@p.Preemptions</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        }
+
+        @if (activeTab == "animation" && liveSnapshot is not null)
+        {
+            <QueueAnimationView Snapshot="liveSnapshot"
+                                IsPlaying="isPlaying"
+                                SpeedMultiplier="speedMultiplier"
+                                OnTogglePlay="TogglePlay"
+                                OnStep="StepOnce"
+                                OnFinish="FinishLiveRun"
+                                OnReset="ResetLiveSession"
+                                OnSpeedChanged="ChangeSpeed" />
+        }
+
+        @if (activeTab == "charts" && activeBatch is not null)
+        {
+            @if (showAllRidesStacked && rideBatchResults.Count > 1)
+            {
+                @foreach (var rb in rideBatchResults)
+                {
+                    var s = rb.Batch.RepresentativeRun.TimeSeries;
+                    var tgt = rb.Batch.AnalyticalResult is { IsStable: true } aa ? aa : null;
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 px-3 mb-2 rounded-3 bg-dark border border-info border-opacity-50">
+                        <h5 class="fw-bold text-white mb-0">@rb.Icon @rb.RideName</h5>
+                        <span class="tag-badge tag-badge-info font-monospace">@rb.ModelLabel</span>
+                    </div>
+                    <TimeSeriesChart Title="@($"{rb.RideName} — Queue Length Over Time Q(t)")"
+                                     Points="s"
+                                     ValueSelector="p => p.QueueLength"
+                                     BenchmarkValue="tgt?.Lq"
+                                     StrokeColor="#06b6d4"
+                                     FillColor="rgba(6, 182, 212, 0.14)" />
+                }
+            }
+            else
+            {
+                var series = activeBatch.RepresentativeRun.TimeSeries;
+                var target = activeBatch.AnalyticalResult is { IsStable: true } a ? a : null;
+
+                <TimeSeriesChart Title="Queue Length Over Time Q(t)"
+                                 Points="series"
+                                 ValueSelector="p => p.QueueLength"
+                                 BenchmarkValue="target?.Lq"
+                                 StrokeColor="#06b6d4"
+                                 FillColor="rgba(6, 182, 212, 0.14)" />
+
+                <TimeSeriesChart Title="Total Customers in System L(t)"
+                                 Points="series"
+                                 ValueSelector="p => p.SystemLength"
+                                 BenchmarkValue="target?.L"
+                                 StrokeColor="#6366f1"
+                                 FillColor="rgba(99, 102, 241, 0.14)" />
+
+                <TimeSeriesChart Title="Running Average Wait Time Wq(t)"
+                                 Points="series"
+                                 ValueSelector="p => p.RunningWq"
+                                 BenchmarkValue="target?.Wq"
+                                 StrokeColor="#10b981"
+                                 FillColor="rgba(16, 185, 129, 0.14)" />
+            }
+        }
+
+        @if (activeTab == "trace" && activeBatch is not null)
+        {
+            @if (showAllRidesStacked && rideBatchResults.Count > 1)
+            {
+                @foreach (var rb in rideBatchResults)
+                {
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-2 px-3 mb-2 rounded-3 bg-dark border border-info border-opacity-50">
+                        <h5 class="fw-bold text-white mb-0">@rb.Icon @rb.RideName — Event Trace &amp; FEL</h5>
+                        <span class="tag-badge tag-badge-info font-monospace">@rb.ModelLabel</span>
+                    </div>
+                    <EventLogTable Entries="rb.Batch.RepresentativeRun.EventTrace" OnExportCsv="() => ExportEventTraceCsvFor(rb.Batch, rb.RideName)" />
+                }
+            }
+            else
+            {
+                <EventLogTable Entries="activeBatch.RepresentativeRun.EventTrace" OnExportCsv="ExportEventTraceCsv" />
+            }
+        }
+    }
+</div>
+
+@code {
+    private sealed class RideChoice
+    {
+        public OnederlandRideType RideType { get; init; }
+        public string Icon { get; init; } = "";
+        public string DisplayName { get; init; } = "";
+        public string ModelLabel { get; init; } = "";
+        public int MaxCapacity { get; init; }
+        public DistributionType DefaultIatDist { get; init; }
+        public double MeanIatMin { get; init; }
+        public double StdDevIatMin { get; init; }
+        public bool IsSelected { get; set; }
+    }
+
+    private sealed record DistCardOption(DistributionType Type, string Icon, string Title, string Desc);
+
+    private static readonly DistCardOption[] ArrivalDistCards =
+    {
+        new(DistributionType.Exponential, "📈", "Exponential", "Random Poisson arrivals (Ca = 1.0)."),
+        new(DistributionType.Normal, "🔔", "Normal", "Bell curve around mean interarrival."),
+        new(DistributionType.Uniform, "➖", "Uniform", "Equally likely between Min and Max."),
+        new(DistributionType.Gamma, "📊", "Gamma", "Right-skewed with shape k.")
+    };
+
+    private static readonly DistCardOption[] ServiceDistCards =
+    {
+        new(DistributionType.Deterministic, "⏱️", "Deterministic", "Fixed constant time (2m ride)."),
+        new(DistributionType.Exponential, "📈", "Exponential", "Random service time (Cs = 1.0)."),
+        new(DistributionType.Normal, "🔔", "Normal", "Bell curve around mean service."),
+        new(DistributionType.Gamma, "📊", "Gamma", "Right-skewed with shape k."),
+        new(DistributionType.Uniform, "➖", "Uniform", "Equally likely between Min and Max.")
+    };
+
+    private List<RideChoice> rideSelections = new();
+    private string pageState = "setup"; // "setup" | "results"
+    private string activeTab = "report";
+    private string? errorMessage;
+    private bool isRunning;
+
+    // General & Batch Settings
+    private int serverCount = 1;
+    private int maxCustomers = 20;
+    private double simulationDurationMin = 480;
+    private int seed = 42;
+    private int replications = 10;
+    private double warmUpMin = 0;
+    private bool enableBatchProcessing = true;
+    private int batchCapacity = 16;
+    private double maxDispatchWaitMin = 10;
+
+    // Priority Settings
+    private QueueDiscipline discipline = QueueDiscipline.WithoutPriorityFIFO;
+    private List<PriorityClassConfig> priorityClasses = new()
+    {
+        new() { PriorityLevel = 1, Name = "High (VIP)", ArrivalSharePercent = 20 },
+        new() { PriorityLevel = 2, Name = "Medium", ArrivalSharePercent = 30 },
+        new() { PriorityLevel = 3, Name = "Low (Regular)", ArrivalSharePercent = 50 }
+    };
+
+    // Arrival & Service Distribution Settings
+    private DistributionType arrivalDist = DistributionType.Exponential;
+    private RateMeanMode arrivalMode = RateMeanMode.Mean;
+    private double arrivalValue = 4.05;
+    private double arrUniformMin = 1.0;
+    private double arrUniformMax = 6.0;
+    private double arrStdDev = 0.88;
+    private double arrGammaK = 2.0;
+
+    private DistributionType serviceDist = DistributionType.Deterministic;
+    private RateMeanMode serviceMode = RateMeanMode.Mean;
+    private double serviceValue = 2.0;
+    private double srvUniformMin = 1.5;
+    private double srvUniformMax = 3.0;
+    private double srvStdDev = 0.5;
+    private double srvGammaK = 2.0;
+
+    // Results state
+    private sealed class RideBatchEntry
+    {
+        public string RideName { get; init; } = "";
+        public string Icon { get; init; } = "";
+        public string ModelLabel { get; init; } = "";
+        public int MaxCapacity { get; init; }
+        public double MeanIat { get; init; }
+        public SimulationConfig Config { get; init; } = default!;
+        public SimulationBatchResult Batch { get; init; } = default!;
+    }
+
+    private SimulationConfig? lastSimConfig;
+    private SimulationBatchResult? activeBatch;
+    private List<RideBatchEntry> rideBatchResults = new();
+    private bool showAllRidesStacked = true;
+    private List<OnederlandBatchSummary> rideComparisonSummaries = new();
+
+    // Live animation state
+    private SimulationSession? liveSession;
+    private LiveSimulationSnapshot? liveSnapshot;
+    private bool isPlaying;
+    private int speedMultiplier = 2;
+    private CancellationTokenSource? playbackCts;
+
+    private int SelectedRideCount => rideSelections.Count(r => r.IsSelected);
+
+    protected override void OnInitialized()
+    {
+        InitRides();
+
+        var pending = StateService.ConsumePendingInput();
+        if (pending is not null)
+        {
+            serverCount = pending.ModelType is QueuingModelType.MMC or QueuingModelType.MGC or QueuingModelType.GGC
+                ? Math.Max(2, pending.NumberOfServers) : 1;
+            discipline = pending.Discipline;
+            priorityClasses = pending.PriorityClasses;
+            arrivalDist = pending.ArrivalData.DistType;
+            arrivalMode = pending.ArrivalData.Mode;
+            arrivalValue = pending.ArrivalData.Value;
+            serviceDist = pending.ServiceData.DistType;
+            serviceMode = pending.ServiceData.Mode;
+            serviceValue = pending.ServiceData.Value;
+            enableBatchProcessing = false;
+        }
+    }
+
+    private void InitRides()
+    {
+        rideSelections = new()
+        {
+            new RideChoice { RideType = OnederlandRideType.Rollercoaster, Icon = "🎢", DisplayName = "Rollercoaster", ModelLabel = "M/D/1 Batch", MaxCapacity = 16, DefaultIatDist = DistributionType.Exponential, MeanIatMin = 4.05, StdDevIatMin = 5.08, IsSelected = true },
+            new RideChoice { RideType = OnederlandRideType.DodgingCar, Icon = "🚗", DisplayName = "Dodging Car", ModelLabel = "M/D/1 Batch", MaxCapacity = 11, DefaultIatDist = DistributionType.Exponential, MeanIatMin = 1.79, StdDevIatMin = 0.88, IsSelected = false },
+            new RideChoice { RideType = OnederlandRideType.DropTower, Icon = "🗼", DisplayName = "Drop Tower", ModelLabel = "M/D/1 Batch", MaxCapacity = 11, DefaultIatDist = DistributionType.Exponential, MeanIatMin = 2.00, StdDevIatMin = 1.73, IsSelected = false }
+        };
+    }
+
+    private void ToggleRide(RideChoice ride)
+    {
+        ride.IsSelected = !ride.IsSelected;
+        if (SelectedRideCount == 0) ride.IsSelected = true;
+
+        if (SelectedRideCount == 1)
+        {
+            var only = rideSelections.First(r => r.IsSelected);
+            batchCapacity = only.MaxCapacity;
+            arrivalDist = only.DefaultIatDist;
+            arrivalMode = RateMeanMode.Mean;
+            arrivalValue = only.MeanIatMin;
+            arrStdDev = only.StdDevIatMin;
+            serviceDist = DistributionType.Deterministic;
+            serviceMode = RateMeanMode.Mean;
+            serviceValue = 2.0;
+        }
+    }
+
+    private void SelectAllRides()
+    {
+        foreach (var r in rideSelections) r.IsSelected = true;
+    }
+
+    private void ResetDefaults()
+    {
+        InitRides();
+        serverCount = 1;
+        maxCustomers = 20;
+        simulationDurationMin = 480;
+        seed = 42;
+        replications = 10;
+        warmUpMin = 0;
+        enableBatchProcessing = true;
+        batchCapacity = 16;
+        maxDispatchWaitMin = 10;
+        discipline = QueueDiscipline.WithoutPriorityFIFO;
+        arrivalDist = DistributionType.Exponential;
+        arrivalMode = RateMeanMode.Mean;
+        arrivalValue = 4.05;
+        serviceDist = DistributionType.Deterministic;
+        serviceMode = RateMeanMode.Mean;
+        serviceValue = 2.0;
+        errorMessage = null;
+    }
+
+    private double GetLiveLambda()
+    {
+        if (arrivalDist == DistributionType.Uniform)
+        {
+            double mean = (arrUniformMin + arrUniformMax) / 2.0;
+            return mean > 0 ? 1.0 / mean : 0;
+        }
+        return arrivalMode == RateMeanMode.Rate ? arrivalValue : (arrivalValue > 0 ? 1.0 / arrivalValue : 0);
+    }
+
+    private double GetLiveMu()
+    {
+        if (serviceDist == DistributionType.Uniform)
+        {
+            double mean = (srvUniformMin + srvUniformMax) / 2.0;
+            return mean > 0 ? 1.0 / mean : 0;
+        }
+        return serviceMode == RateMeanMode.Rate ? serviceValue : (serviceValue > 0 ? 1.0 / serviceValue : 0);
+    }
+
+    private double GetLiveRho()
+    {
+        double cap = Math.Max(1, serverCount) * GetLiveMu();
+        return cap > 0 ? GetLiveLambda() / cap : 0;
+    }
+
+    private async Task RunUnifiedSimulation()
+    {
+        StopPlayback();
+        errorMessage = null;
+
+        if (arrivalDist == DistributionType.Uniform && arrUniformMax <= arrUniformMin)
+        {
+            errorMessage = "Arrival Uniform requires Max > Min.";
+            return;
+        }
+        if (serviceDist == DistributionType.Uniform && srvUniformMax <= srvUniformMin)
+        {
+            errorMessage = "Service Uniform requires Max > Min.";
+            return;
+        }
+        if (GetLiveLambda() <= 0 || GetLiveMu() <= 0)
+        {
+            errorMessage = "Arrival and Service values must be greater than zero.";
+            return;
+        }
+
+        isRunning = true;
+        StateHasChanged();
+
+        try
+        {
+            var modelType = ResolveModelType();
+            lastSimConfig = new SimulationConfig
+            {
+                QueuingInput = new QueuingInput
+                {
+                    ModelType = modelType,
+                    NumberOfServers = Math.Max(1, serverCount),
+                    Discipline = discipline,
+                    PriorityClasses = priorityClasses.Select(p => new PriorityClassConfig
+                    {
+                        PriorityLevel = p.PriorityLevel,
+                        Name = p.Name,
+                        ArrivalSharePercent = p.ArrivalSharePercent
+                    }).ToList(),
+                    ArrivalData = new DistributionBlockData
+                    {
+                        DistType = arrivalDist,
+                        Mode = arrivalMode,
+                        Unit = "per min",
+                        Value = arrivalValue,
+                        UniformMin = arrUniformMin,
+                        UniformMax = arrUniformMax,
+                        VarMode = VariationMode.StandardDeviation,
+                        VarValue = arrStdDev,
+                        GammaShapeK = arrGammaK
+                    },
+                    ServiceData = new DistributionBlockData
+                    {
+                        DistType = serviceDist,
+                        Mode = serviceMode,
+                        Unit = "per min",
+                        Value = serviceValue,
+                        UniformMin = srvUniformMin,
+                        UniformMax = srvUniformMax,
+                        VarMode = VariationMode.StandardDeviation,
+                        VarValue = srvStdDev,
+                        GammaShapeK = srvGammaK
+                    }
+                },
+                StopMode = SimulationStopMode.ByCustomers,
+                MaxServedCustomers = Math.Clamp(maxCustomers, 1, 50000),
+                MaxSimulationTimeMinutes = Math.Clamp(simulationDurationMin, 10, 100000),
+                WarmUpMinutes = Math.Max(0, warmUpMin),
+                Replications = Math.Clamp(replications, 1, 100),
+                Seed = seed,
+                MaxTraceEntries = Math.Max(200, maxCustomers)
+            };
+
+            activeBatch = await SimService.RunBatchAsync(lastSimConfig);
+
+            rideBatchResults.Clear();
+            rideComparisonSummaries.Clear();
+            var selected = rideSelections.Where(r => r.IsSelected).ToList();
+            if (selected.Count > 1)
+            {
+                for (int idx = 0; idx < selected.Count; idx++)
+                {
+                    var ride = selected[idx];
+                    double rideSrvMin = serviceDist == DistributionType.Deterministic && serviceMode == RateMeanMode.Mean ? serviceValue : 2.0;
+
+                    var rideCfg = new OnederlandSimConfig
+                    {
+                        RideType = ride.RideType,
+                        MaxCapacity = ride.MaxCapacity,
+                        ArrivalDistribution = ride.DefaultIatDist == DistributionType.Normal ? FitDistributionType.Normal : FitDistributionType.Exponential,
+                        CycleDistribution = FitDistributionType.Deterministic,
+                        FixedServiceMinutes = rideSrvMin,
+                        SimulationHours = Math.Max(1.0, simulationDurationMin / 60.0),
+                        Replications = Math.Clamp(replications, 1, 50),
+                        Seed = seed,
+                        MaxWaitBeforeDispatchMin = maxDispatchWaitMin
+                    };
+                    rideComparisonSummaries.Add(RideSimService.RunBatch(rideCfg));
+
+                    bool rideGenArr = ride.DefaultIatDist != DistributionType.Exponential;
+                    var rideSimCfg = new SimulationConfig
+                    {
+                        QueuingInput = new QueuingInput
+                        {
+                            ModelType = rideGenArr
+                                ? (serverCount > 1 ? QueuingModelType.GGC : QueuingModelType.GG1)
+                                : (serverCount > 1 ? QueuingModelType.MGC : QueuingModelType.MG1),
+                            NumberOfServers = Math.Max(1, serverCount),
+                            Discipline = discipline,
+                            PriorityClasses = priorityClasses.Select(p => new PriorityClassConfig
+                            {
+                                PriorityLevel = p.PriorityLevel,
+                                Name = p.Name,
+                                ArrivalSharePercent = p.ArrivalSharePercent
+                            }).ToList(),
+                            ArrivalData = new DistributionBlockData
+                            {
+                                DistType = ride.DefaultIatDist,
+                                Mode = RateMeanMode.Mean,
+                                Unit = "per min",
+                                Value = ride.MeanIatMin,
+                                VarMode = VariationMode.StandardDeviation,
+                                VarValue = ride.StdDevIatMin
+                            },
+                            ServiceData = new DistributionBlockData
+                            {
+                                DistType = DistributionType.Deterministic,
+                                Mode = RateMeanMode.Mean,
+                                Unit = "per min",
+                                Value = rideSrvMin
+                            }
+                        },
+                        StopMode = SimulationStopMode.ByCustomers,
+                        MaxServedCustomers = Math.Clamp(maxCustomers, 1, 50000),
+                        MaxSimulationTimeMinutes = Math.Clamp(simulationDurationMin, 10, 100000),
+                        WarmUpMinutes = Math.Max(0, warmUpMin),
+                        Replications = Math.Clamp(replications, 1, 100),
+                        Seed = seed + idx * 101,
+                        MaxTraceEntries = Math.Max(200, maxCustomers)
+                    };
+
+                    var rideBatch = await SimService.RunBatchAsync(rideSimCfg);
+                    rideBatchResults.Add(new RideBatchEntry
+                    {
+                        RideName = ride.DisplayName,
+                        Icon = ride.Icon,
+                        ModelLabel = ride.ModelLabel,
+                        MaxCapacity = ride.MaxCapacity,
+                        MeanIat = ride.MeanIatMin,
+                        Config = rideSimCfg,
+                        Batch = rideBatch
+                    });
+                }
+
+                activeBatch = rideBatchResults[0].Batch;
+                lastSimConfig = rideBatchResults[0].Config;
+                showAllRidesStacked = true;
+            }
+            else
+            {
+                showAllRidesStacked = false;
+            }
+
+            liveSession = null;
+            liveSnapshot = null;
+            activeTab = "report";
+            pageState = "results";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Simulation failed: {ex.Message}";
+        }
+        finally
+        {
+            isRunning = false;
+            StateHasChanged();
+        }
+    }
+
+    private QueuingModelType ResolveModelType()
+    {
+        bool multi = serverCount > 1;
+        bool genArr = arrivalDist != DistributionType.Exponential;
+        bool genSrv = serviceDist != DistributionType.Exponential;
+
+        if (genArr) return multi ? QueuingModelType.GGC : QueuingModelType.GG1;
+        if (genSrv) return multi ? QueuingModelType.MGC : QueuingModelType.MG1;
+        return multi ? QueuingModelType.MMC : QueuingModelType.MM1;
+    }
+
+    private void OpenAnimationTab()
+    {
+        activeTab = "animation";
+        if (liveSession is null && lastSimConfig is not null)
+        {
+            liveSession = SimService.CreateSession(lastSimConfig, 1);
+            liveSnapshot = liveSession.GetSnapshot(100);
+        }
+    }
+
+    private void ResetLiveSession()
+    {
+        StopPlayback();
+        if (lastSimConfig is null) return;
+        liveSession = SimService.CreateSession(lastSimConfig, 1);
+        liveSnapshot = liveSession.GetSnapshot(100);
+        StateHasChanged();
+    }
+
+    private void StepOnce()
+    {
+        if (liveSession is null || liveSession.IsFinished) return;
+        liveSession.Step();
+        liveSnapshot = liveSession.GetSnapshot(100);
+        StateHasChanged();
+    }
+
+    private void FinishLiveRun()
+    {
+        StopPlayback();
+        if (liveSession is null) return;
+        liveSession.RunToCompletion();
+        liveSnapshot = liveSession.GetSnapshot(100);
+        StateHasChanged();
+    }
+
+    private async Task TogglePlay()
+    {
+        if (isPlaying) { StopPlayback(); return; }
+        if (liveSession is null || liveSession.IsFinished) ResetLiveSession();
+        isPlaying = true;
+        playbackCts = new CancellationTokenSource();
+        var token = playbackCts.Token;
+        try
+        {
+            while (!token.IsCancellationRequested && liveSession is { IsFinished: false })
+            {
+                int steps = speedMultiplier >= 20 ? 5 : 1;
+                for (int i = 0; i < steps && !liveSession.IsFinished; i++) liveSession.Step();
+                liveSnapshot = liveSession.GetSnapshot(100);
+                StateHasChanged();
+                int delay = speedMultiplier switch { 1 => 450, 2 => 220, 5 => 85, _ => 30 };
+                await Task.Delay(delay, token);
+            }
+        }
+        catch (TaskCanceledException) { }
+        finally { isPlaying = false; StateHasChanged(); }
+    }
+
+    private void ChangeSpeed(int spd) => speedMultiplier = spd;
+
+    private void StopPlayback()
+    {
+        isPlaying = false;
+        playbackCts?.Cancel();
+        playbackCts?.Dispose();
+        playbackCts = null;
+    }
+
+    private void SelectRideResult(RideBatchEntry entry)
+    {
+        StopPlayback();
+        showAllRidesStacked = false;
+        activeBatch = entry.Batch;
+        lastSimConfig = entry.Config;
+        liveSession = null;
+        liveSnapshot = null;
+    }
+
+    private async Task ExportCustomerTableCsv()
+    {
+        if (activeBatch is null) return;
+        await ExportCustomerTableCsvFor(activeBatch, "onederland");
+    }
+
+    private async Task ExportCustomerTableCsvFor(SimulationBatchResult batch, string label)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Customer#,Priority,RandArrival,RandService,InterArrival,ArrivalTime,ServiceTime,ServiceStart,ServiceEnd,WaitingTime,ResponseTime,TurnaroundTime,QueueLength");
+        foreach (var r in batch.RepresentativeRun.CustomerRows)
+        {
+            sb.AppendLine($"{r.CustomerNumber},P{r.PriorityLevel},{r.RandomArrival:F4},{r.RandomService:F4},{r.InterArrival:F4},{r.ArrivalTime:F4},{r.ServiceTime:F4},{r.ServiceStart:F4},{r.ServiceEnd:F4},{r.WaitingTime:F4},{r.ResponseTime:F4},{r.TurnaroundTime:F4},{r.QueueLength}");
+        }
+        string slug = label.ToLowerInvariant().Replace(" ", "_");
+        await JS.InvokeVoidAsync("queueSimDownloadCsv", $"{slug}_customer_report.csv", sb.ToString());
+    }
+
+    private async Task ExportEventTraceCsv()
+    {
+        if (activeBatch is null) return;
+        await ExportEventTraceCsvFor(activeBatch, "onederland");
+    }
+
+    private async Task ExportEventTraceCsvFor(SimulationBatchResult batch, string label)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("EventNumber,ClockMin,EventType,CustomerId,Priority,ServerNumber,QueueLength,BusyServers,TotalInSystem,Description,NextFEL");
+        foreach (var e in batch.RepresentativeRun.EventTrace)
+        {
+            string desc = e.Description.Replace("\"", "\"\"");
+            string next = (e.NextEventSummary ?? "").Replace("\"", "\"\"");
+            sb.AppendLine($"{e.EventNumber},{e.Clock:F4},{e.EventType},{e.CustomerId},P{e.PriorityLevel},{(e.ServerNumber?.ToString() ?? "")},{e.QueueLength},{e.BusyServers},{e.TotalInSystem},\"{desc}\",\"{next}\"");
+        }
+        string slug = label.ToLowerInvariant().Replace(" ", "_");
+        await JS.InvokeVoidAsync("queueSimDownloadCsv", $"{slug}_event_trace.csv", sb.ToString());
+    }
+
+    private static string GetDisciplineShort(QueueDiscipline d) => d switch
+    {
+        QueueDiscipline.WithPriorityNonPreemptive => "Priority (Non-Preemptive)",
+        QueueDiscipline.WithPriorityPreemptive => "Priority (Preemptive)",
+        _ => "FIFO (No Priority)"
+    };
+
+    public void Dispose()
+    {
+        StopPlayback();
+    }
+}

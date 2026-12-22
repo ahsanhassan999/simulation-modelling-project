@@ -1,0 +1,230 @@
+@using SimulationApp.Models
+
+@{
+    var run = Batch.RepresentativeRun;
+    var rows = run.CustomerRows;
+    var metrics = run.Metrics;
+    int maxShow = Math.Min(rows.Count, 100);
+    double serverBusy = metrics.Rho * Batch.Config.EffectiveServerCount * metrics.ObservationTime;
+    double serverIdle = Math.Max(0.0, Batch.Config.EffectiveServerCount * metrics.ObservationTime - serverBusy);
+    double avgIat = rows.Count > 1 ? rows.Skip(1).Average(r => r.InterArrival) : (rows.Count == 1 ? rows[0].InterArrival : 0.0);
+    double avgService = rows.Count > 0 ? rows.Average(r => r.ServiceTime) : 0.0;
+    double avgResp = rows.Count > 0 ? rows.Average(r => r.ResponseTime) : 0.0;
+}
+
+<!-- Section 1: Random Number Table -->
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-dice-5 text-info"></i> Section 1 — Random Number Table
+        </div>
+        <span class="tag-badge tag-badge-dark font-monospace">Showing @maxShow of @rows.Count customers · Seed: @run.SeedUsed</span>
+    </div>
+    <p class="text-secondary fs-8 mt-2 mb-2">
+        Every customer gets two independent random numbers (0 &lt; R &lt; 1) — one drives the interarrival draw, one drives the service-time draw.
+    </p>
+    <div class="table-responsive" style="max-height: 290px; overflow-y: auto;">
+        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-8 font-monospace">
+            <thead style="position: sticky; top: 0; background: #131b2e;">
+                <tr class="text-secondary text-uppercase">
+                    <th>Customer #</th>
+                    <th class="text-end">Random Number (Arrival)</th>
+                    <th class="text-end">Random Number (Service)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows.Take(maxShow))
+                {
+                    <tr>
+                        <td class="text-muted">@r.CustomerNumber</td>
+                        <td class="text-end text-info">@r.RandomArrival.ToString("0.0000")</td>
+                        <td class="text-end text-warning">@r.RandomService.ToString("0.0000")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Section 2: Simulation Event Table (One row per customer) -->
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+        <div class="card-panel-title">
+            <i class="bi bi-table text-success"></i> Section 2 — Simulation Event Table (@rows.Count customers)
+        </div>
+        @if (OnExportCsv.HasDelegate && rows.Count > 0)
+        {
+            <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fs-8" @onclick="OnExportCsv">
+                <i class="bi bi-download me-1"></i> Export CSV
+            </button>
+        }
+    </div>
+    <p class="text-secondary fs-8 mt-2 mb-2">
+        One row per customer, in the order they arrived. All times are in <strong>Minutes</strong>.
+    </p>
+    <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-8 font-monospace">
+            <thead style="position: sticky; top: 0; background: #131b2e;">
+                <tr class="text-secondary text-uppercase">
+                    <th>#</th>
+                    @if (Batch.Config.QueuingInput.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+                    {
+                        <th class="text-center">Prio</th>
+                    }
+                    <th class="text-end">Gen. IAT</th>
+                    <th class="text-end">Arrival</th>
+                    <th class="text-end">Service</th>
+                    <th class="text-end">Start</th>
+                    <th class="text-end">End</th>
+                    <th class="text-end">Wait</th>
+                    <th class="text-end">Response</th>
+                    <th class="text-end">Turnaround</th>
+                    <th class="text-end">Q Len</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows.Take(maxShow))
+                {
+                    var pBadge = r.PriorityLevel == 1 ? "tag-badge-danger" : r.PriorityLevel == 2 ? "tag-badge-warning" : "tag-badge-info";
+                    <tr>
+                        <td class="text-muted">@r.CustomerNumber</td>
+                        @if (Batch.Config.QueuingInput.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+                        {
+                            <td class="text-center"><span class="tag-badge @pBadge py-0 px-1">P@(r.PriorityLevel)</span></td>
+                        }
+                        <td class="text-end">@r.InterArrival.ToString("0.00")</td>
+                        <td class="text-end text-light">@r.ArrivalTime.ToString("0.00")</td>
+                        <td class="text-end text-info">@r.ServiceTime.ToString("0.00")</td>
+                        <td class="text-end">@r.ServiceStart.ToString("0.00")</td>
+                        <td class="text-end">@r.ServiceEnd.ToString("0.00")</td>
+                        <td class="text-end @(r.WaitingTime > 0 ? "text-warning fw-bold" : "text-success")">@r.WaitingTime.ToString("0.00")</td>
+                        <td class="text-end">@r.ResponseTime.ToString("0.00")</td>
+                        <td class="text-end text-light fw-bold">@r.TurnaroundTime.ToString("0.00")</td>
+                        <td class="text-end text-info">@r.QueueLength</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Section 3: Performance Measures (Computed from Simulation Table) -->
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-speedometer2 text-warning"></i> Section 3 — Performance Measures (Rep #1)
+        </div>
+        <span class="tag-badge tag-badge-info font-monospace">Computed directly from Event Table</span>
+    </div>
+    <div class="table-responsive mt-3">
+        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-7">
+            <thead>
+                <tr class="text-secondary text-uppercase fs-8">
+                    <th>Measure</th>
+                    <th class="text-end">Value</th>
+                </tr>
+            </thead>
+            <tbody class="font-monospace">
+                <tr><td>Average Interarrival Time</td><td class="text-end text-light">@avgIat.ToString("0.0000") min</td></tr>
+                <tr><td>Average Service Time</td><td class="text-end text-light">@avgService.ToString("0.0000") min</td></tr>
+                <tr><td>Average Waiting Time (Wq)</td><td class="text-end text-warning fw-bold">@metrics.Wq.ToString("0.0000") min</td></tr>
+                <tr><td>Average Response Time</td><td class="text-end text-light">@avgResp.ToString("0.0000") min</td></tr>
+                <tr><td>Average Turnaround Time (W)</td><td class="text-end text-info fw-bold">@metrics.W.ToString("0.0000") min</td></tr>
+                <tr><td>Average Queue Length (Lq)</td><td class="text-end text-light">@metrics.Lq.ToString("0.0000")</td></tr>
+                <tr><td>Average Number in System (L)</td><td class="text-end text-light">@metrics.L.ToString("0.0000")</td></tr>
+                <tr><td>Maximum Queue Length</td><td class="text-end text-light">@metrics.MaxQueueLength</td></tr>
+                <tr><td>Maximum Waiting Time</td><td class="text-end text-warning">@metrics.MaxWaitInQueue.ToString("0.0000") min</td></tr>
+                <tr><td>Server Utilization (ρ)</td><td class="text-end text-success fw-bold">@((metrics.Rho * 100.0).ToString("0.00"))%</td></tr>
+                <tr><td>Server Idle Time (total channel-min)</td><td class="text-end text-secondary">@serverIdle.ToString("0.000") min</td></tr>
+                <tr><td>Server Busy Time (total channel-min)</td><td class="text-end text-secondary">@serverBusy.ToString("0.000") min</td></tr>
+                <tr><td>Throughput</td><td class="text-end text-info">@metrics.ThroughputPerMin.ToString("0.0000") customers / min</td></tr>
+                <tr><td>Total Customers Served</td><td class="text-end text-light">@metrics.TotalServed (of @metrics.TotalArrivals arrived)</td></tr>
+                <tr><td>Total Simulation Time</td><td class="text-end text-light">@metrics.TotalClockTime.ToString("0.000") min</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Section 4: Waiting Time Distribution -->
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-bar-chart-fill text-info"></i> Section 4 — Waiting Time Distribution
+        </div>
+    </div>
+    <div class="table-responsive mt-3">
+        <table class="table table-dark table-sm align-middle mb-0 fs-7">
+            <thead>
+                <tr class="text-secondary text-uppercase fs-8">
+                    <th style="width: 130px;">Wait Category</th>
+                    <th class="text-end" style="width: 80px;">Count</th>
+                    <th class="text-end" style="width: 100px;">Percentage</th>
+                    <th>Bar</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in run.WaitBuckets)
+                {
+                    <tr>
+                        <td class="fw-semibold text-white">@b.Label</td>
+                        <td class="text-end font-monospace text-info">@b.Count</td>
+                        <td class="text-end font-monospace text-warning">@b.Percentage.ToString("0.0")%</td>
+                        <td>
+                            <div class="progress bg-dark" style="height: 12px;">
+                                <div class="progress-bar bg-success" style="width: @($"{Math.Clamp(b.Percentage, 0, 100):F1}%")"></div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Section 5: Hourly / Period Breakdown -->
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-clock-history text-success"></i> Section 5 — Hourly / Period Breakdown
+        </div>
+    </div>
+    <div class="table-responsive mt-3">
+        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-7">
+            <thead>
+                <tr class="text-secondary text-uppercase fs-8">
+                    <th>Period</th>
+                    <th class="text-end">Arrivals</th>
+                    <th class="text-end">Departures</th>
+                    <th class="text-end">Avg Wait (m)</th>
+                    <th class="text-end">Peak Queue</th>
+                    <th style="width: 160px;">Server Util.</th>
+                </tr>
+            </thead>
+            <tbody class="font-monospace">
+                @foreach (var p in run.PeriodBreakdown)
+                {
+                    <tr>
+                        <td class="text-light" style="font-family: var(--font-main);">@p.PeriodLabel</td>
+                        <td class="text-end text-info">@p.Arrivals</td>
+                        <td class="text-end text-success">@p.Departures</td>
+                        <td class="text-end text-warning">@p.AvgWait.ToString("0.00")</td>
+                        <td class="text-end">@p.PeakQueue</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress bg-dark flex-grow-1" style="height: 10px;">
+                                    <div class="progress-bar bg-info" style="width: @($"{p.ServerUtilPercent:F1}%")"></div>
+                                </div>
+                                <span class="fs-8 text-muted" style="width: 42px; text-align: right;">@p.ServerUtilPercent.ToString("0")%</span>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationBatchResult Batch { get; set; } = default!;
+    [Parameter] public EventCallback OnExportCsv { get; set; }
+}

@@ -1,0 +1,118 @@
+@using System.Globalization
+@using SimulationApp.Models
+
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-graph-up text-info"></i> @Title
+        </div>
+        @if (BenchmarkValue.HasValue)
+        {
+            <span class="tag-badge tag-badge-warning font-monospace">
+                Analytical Target: @BenchmarkValue.Value.ToString("0.000")
+            </span>
+        }
+    </div>
+
+    @if (Points.Count < 2)
+    {
+        <div class="text-center text-muted py-4 fs-7">
+            Run the simulation to generate time-series data.
+        </div>
+    }
+    else
+    {
+        <div class="mt-3" style="width: 100%; overflow-x: auto;">
+            <svg viewBox="0 0 @Width @Height" style="width: 100%; height: auto; display: block;" role="img" aria-label="@Title">
+                <!-- Background grid -->
+                @for (int g = 0; g <= 4; g++)
+                {
+                    double gy = PadTop + (PlotH * g / 4.0);
+                    double val = MaxY * (1.0 - g / 4.0);
+                    <line x1="@Fmt(PadLeft)" y1="@Fmt(gy)" x2="@Fmt(PadLeft + PlotW)" y2="@Fmt(gy)"
+                          stroke="rgba(148,163,184,0.16)" stroke-width="1" />
+                    @SvgText(PadLeft - 8, gy + 4, "end", val.ToString("0.##", CultureInfo.InvariantCulture))
+                }
+
+                <!-- X axis labels -->
+                @SvgText(PadLeft, Height - 8, "start", $"{MinT.ToString("0.#", CultureInfo.InvariantCulture)}m")
+                @SvgText(PadLeft + PlotW / 2.0, Height - 8, "middle", $"{((MinT + MaxT) / 2.0).ToString("0.#", CultureInfo.InvariantCulture)}m")
+                @SvgText(PadLeft + PlotW, Height - 8, "end", $"{MaxT.ToString("0.#", CultureInfo.InvariantCulture)}m")
+
+                <!-- Area fill -->
+                <polygon points="@AreaPoints" fill="@FillColor" />
+
+                <!-- Data line -->
+                <polyline points="@PolylinePoints" fill="none" stroke="@StrokeColor" stroke-width="2"
+                          stroke-linejoin="round" stroke-linecap="round" />
+
+                <!-- Analytical benchmark line -->
+                @if (BenchmarkValue.HasValue && BenchmarkValue.Value <= MaxY)
+                {
+                    double by = MapY(BenchmarkValue.Value);
+                    <line x1="@Fmt(PadLeft)" y1="@Fmt(by)" x2="@Fmt(PadLeft + PlotW)" y2="@Fmt(by)"
+                          stroke="#f59e0b" stroke-width="2" stroke-dasharray="6,5" />
+                }
+            </svg>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "Time Series";
+    [Parameter, EditorRequired] public List<TimeSeriesPoint> Points { get; set; } = new();
+    [Parameter] public Func<TimeSeriesPoint, double> ValueSelector { get; set; } = p => p.QueueLength;
+    [Parameter] public double? BenchmarkValue { get; set; }
+    [Parameter] public string StrokeColor { get; set; } = "#06b6d4";
+    [Parameter] public string FillColor { get; set; } = "rgba(6, 182, 212, 0.14)";
+
+    private const double Width = 720;
+    private const double Height = 220;
+    private const double PadLeft = 48;
+    private const double PadRight = 16;
+    private const double PadTop = 14;
+    private const double PadBottom = 28;
+    private const double PlotW = Width - PadLeft - PadRight;
+    private const double PlotH = Height - PadTop - PadBottom;
+
+    private double MinT => Points.Count > 0 ? Points[0].Time : 0;
+    private double MaxT => Points.Count > 0 ? Math.Max(MinT + 1e-6, Points[^1].Time) : 1;
+
+    private double MaxY
+    {
+        get
+        {
+            double m = Points.Count > 0 ? Points.Max(ValueSelector) : 1.0;
+            if (BenchmarkValue.HasValue && BenchmarkValue.Value > m)
+                m = BenchmarkValue.Value;
+            return Math.Max(1.0, m * 1.15);
+        }
+    }
+
+    private double MapX(double t) => PadLeft + ((t - MinT) / (MaxT - MinT)) * PlotW;
+    private double MapY(double y) => PadTop + PlotH - (Math.Clamp(y, 0, MaxY) / MaxY) * PlotH;
+
+    private string PolylinePoints => string.Join(" ",
+        Points.Select(p => $"{Fmt(MapX(p.Time))},{Fmt(MapY(ValueSelector(p)))}"));
+
+    private string AreaPoints
+    {
+        get
+        {
+            if (Points.Count == 0) return string.Empty;
+            string firstX = Fmt(MapX(Points[0].Time));
+            string lastX = Fmt(MapX(Points[^1].Time));
+            string baseY = Fmt(PadTop + PlotH);
+            return $"{firstX},{baseY} {PolylinePoints} {lastX},{baseY}";
+        }
+    }
+
+    private static string Fmt(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static MarkupString SvgText(double x, double y, string anchor, string content)
+    {
+        string safe = System.Net.WebUtility.HtmlEncode(content);
+        return new MarkupString(
+            $"<text x=\"{Fmt(x)}\" y=\"{Fmt(y)}\" text-anchor=\"{anchor}\" fill=\"#94a3b8\" font-size=\"11\" font-family=\"JetBrains Mono, monospace\">{safe}</text>");
+    }
+}

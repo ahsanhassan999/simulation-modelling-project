@@ -1,0 +1,163 @@
+@using SimulationApp.Models
+
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+        <div class="card-panel-title">
+            <i class="bi bi-play-circle text-success"></i> Live Queue &amp; Server Animation
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            @if (Snapshot.IsInWarmUp)
+            {
+                <span class="tag-badge tag-badge-warning"><i class="bi bi-thermometer-half me-1"></i> Warm-up</span>
+            }
+            @if (Snapshot.IsFinished)
+            {
+                <span class="tag-badge tag-badge-success"><i class="bi bi-check-all me-1"></i> Completed</span>
+            }
+            <span class="tag-badge tag-badge-info font-monospace">
+                Clock: @Snapshot.Clock.ToString("0.00") min
+            </span>
+        </div>
+    </div>
+
+    <!-- Playback Controls -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3 p-2 rounded-2 bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+        <div class="btn-group btn-group-sm">
+            <button type="button" class="btn @(IsPlaying ? "btn-warning text-dark fw-bold" : "btn-success fw-semibold")"
+                    disabled="@Snapshot.IsFinished" @onclick="OnTogglePlay">
+                <i class="bi @(IsPlaying ? "bi-pause-fill" : "bi-play-fill") me-1"></i>
+                @(IsPlaying ? "Pause" : "Play")
+            </button>
+            <button type="button" class="btn btn-outline-info" disabled="@(IsPlaying || Snapshot.IsFinished)" @onclick="OnStep">
+                <i class="bi bi-skip-forward-fill me-1"></i> Step
+            </button>
+            <button type="button" class="btn btn-outline-light" disabled="@Snapshot.IsFinished" @onclick="OnFinish">
+                <i class="bi bi-fast-forward-fill me-1"></i> Finish
+            </button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnReset">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+            </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 fs-8 text-secondary">
+            <span>Speed:</span>
+            @foreach (var spd in new[] { 1, 2, 5, 20 })
+            {
+                <button type="button"
+                        class="btn btn-sm py-0 px-2 @(SpeedMultiplier == spd ? "btn-info text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                        @onclick="() => OnSpeedChanged.InvokeAsync(spd)">
+                    @(spd)x
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- Visual Floor: Queue Buffer -> Servers -> Exit -->
+    <div class="row g-3 align-items-stretch mb-3">
+        <!-- Queue Buffer -->
+        <div class="col-lg-5">
+            <div class="p-3 rounded-3 h-100 bg-dark bg-opacity-50 border border-secondary border-opacity-25">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fs-8 text-uppercase fw-semibold text-warning">
+                        <i class="bi bi-people me-1"></i> Waiting Queue (FIFO)
+                    </span>
+                    <span class="tag-badge tag-badge-dark font-monospace">@Snapshot.QueueLength waiting</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center" style="min-height: 76px;">
+                    @if (Snapshot.QueuedCustomers.Count == 0 && Snapshot.QueuedCustomerIds.Count == 0)
+                    {
+                        <span class="text-muted fs-8 fst-italic">Queue is currently empty</span>
+                    }
+                    else if (Snapshot.QueuedCustomers.Count > 0)
+                    {
+                        @foreach (var cust in Snapshot.QueuedCustomers.Take(24))
+                        {
+                            var badge = cust.PriorityLevel == 1 ? "tag-badge-danger" : cust.PriorityLevel == 2 ? "tag-badge-warning" : "tag-badge-info";
+                            <span class="tag-badge @badge font-monospace px-2 py-1">C@(cust.CustomerId) <small>(P@(cust.PriorityLevel))</small></span>
+                        }
+                        @if (Snapshot.QueuedCustomers.Count > 24)
+                        {
+                            <span class="tag-badge tag-badge-dark font-monospace">+@(Snapshot.QueuedCustomers.Count - 24) more</span>
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var cid in Snapshot.QueuedCustomerIds.Take(24))
+                        {
+                            <span class="tag-badge tag-badge-warning font-monospace px-2 py-1">C@(cid)</span>
+                        }
+                        @if (Snapshot.QueuedCustomerIds.Count > 24)
+                        {
+                            <span class="tag-badge tag-badge-dark font-monospace">+@(Snapshot.QueuedCustomerIds.Count - 24) more</span>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Arrow -->
+        <div class="col-lg-1 d-none d-lg-flex align-items-center justify-content-center text-secondary fs-3">
+            <i class="bi bi-arrow-right-circle"></i>
+        </div>
+
+        <!-- Parallel Servers -->
+        <div class="col-lg-6">
+            <div class="p-3 rounded-3 h-100 bg-dark bg-opacity-50 border border-info border-opacity-25">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fs-8 text-uppercase fw-semibold text-info">
+                        <i class="bi bi-hdd-rack me-1"></i> Service Channels (@Snapshot.Servers.Count)
+                    </span>
+                    <span class="tag-badge tag-badge-dark font-monospace">
+                        @Snapshot.Servers.Count(s => s.IsBusy)/@Snapshot.Servers.Count busy
+                    </span>
+                </div>
+                <div class="row g-2">
+                    @foreach (var srv in Snapshot.Servers)
+                    {
+                        <div class="col-sm-6 col-md-4">
+                            <div class="p-2 rounded-2 border @(srv.IsBusy ? "border-info bg-info bg-opacity-10" : "border-secondary border-opacity-25 bg-dark")">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold fs-8 text-white">S@(srv.ServerNumber)</span>
+                                    <span class="tag-badge @(srv.IsBusy ? "tag-badge-info" : "tag-badge-dark") fs-8 py-0 px-2">
+                                        @(srv.IsBusy ? $"C{srv.CustomerId} (P{srv.CustomerPriorityLevel ?? 1})" : "Idle")
+                                    </span>
+                                </div>
+                                <div class="fs-8 text-muted font-monospace">
+                                    Served: @srv.CustomersServed · ρ @((srv.Utilization * 100).ToString("0"))%
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Last Event & Next FEL Event Bar -->
+    <div class="row g-2 fs-8 font-monospace">
+        <div class="col-md-7">
+            <div class="p-2 rounded-2 bg-dark border border-secondary border-opacity-25 text-light text-truncate">
+                <span class="text-muted">Last Event:</span>
+                @(Snapshot.LastEvent?.Description ?? "Waiting to start — click Play or Step")
+            </div>
+        </div>
+        <div class="col-md-5">
+            <div class="p-2 rounded-2 bg-dark border border-info border-opacity-25 text-info text-truncate">
+                <span class="text-muted">Next FEL:</span>
+                @(Snapshot.NextEventSummary ?? "None")
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LiveSimulationSnapshot Snapshot { get; set; } = default!;
+    [Parameter] public bool IsPlaying { get; set; }
+    [Parameter] public int SpeedMultiplier { get; set; } = 2;
+    [Parameter] public EventCallback OnTogglePlay { get; set; }
+    [Parameter] public EventCallback OnStep { get; set; }
+    [Parameter] public EventCallback OnFinish { get; set; }
+    [Parameter] public EventCallback OnReset { get; set; }
+    [Parameter] public EventCallback<int> OnSpeedChanged { get; set; }
+}
+

@@ -1,0 +1,453 @@
+@using SimulationApp.Models
+
+<div class="card-panel shadow-sm">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-sliders2 text-info"></i> Simulation Setup
+        </div>
+        <span class="tag-badge tag-badge-info font-monospace">
+            @GetKendallNotation()
+        </span>
+    </div>
+
+    <!-- Quick Presets -->
+    <div class="my-3">
+        <label class="param-label mb-1 fs-8 text-uppercase text-muted">Quick Scenarios</label>
+        <div class="d-flex flex-wrap gap-1">
+            <button type="button" class="btn btn-dark border-secondary btn-sm fs-8 py-1 px-2" @onclick='() => ApplyPreset("mm1")'>Balanced M/M/1</button>
+            <button type="button" class="btn btn-dark border-secondary btn-sm fs-8 py-1 px-2" @onclick='() => ApplyPreset("mmc")'>Busy M/M/2</button>
+            <button type="button" class="btn btn-dark border-secondary btn-sm fs-8 py-1 px-2" @onclick='() => ApplyPreset("md1")'>Deterministic M/D/1</button>
+            <button type="button" class="btn btn-dark border-warning border-opacity-50 text-warning btn-sm fs-8 py-1 px-2" @onclick='() => ApplyPreset("unstable")'>Overload (ρ &gt; 1)</button>
+        </div>
+    </div>
+
+    <!-- Model Selector -->
+    <div class="mb-3">
+        <label class="param-label mb-1 fs-8 text-uppercase text-muted">Single-Server (c = 1)</label>
+        <div class="btn-group w-100 btn-group-sm mb-2">
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                    @onclick="() => SetModel(QueuingModelType.MM1)">M/M/1</button>
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.MG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                    @onclick="() => SetModel(QueuingModelType.MG1)">M/G/1</button>
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.GG1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
+                    @onclick="() => SetModel(QueuingModelType.GG1)">G/G/1</button>
+        </div>
+        <label class="param-label mb-1 fs-8 text-uppercase text-info">Multi-Server (c ≥ 2)</label>
+        <div class="btn-group w-100 btn-group-sm">
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.MMC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                    @onclick="() => SetModel(QueuingModelType.MMC)">M/M/c</button>
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.MGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                    @onclick="() => SetModel(QueuingModelType.MGC)">M/G/c</button>
+            <button type="button" class="btn @(Config.QueuingInput.ModelType == QueuingModelType.GGC ? "btn-info text-dark fw-bold" : "btn-dark border-info border-opacity-50 text-info")"
+                    @onclick="() => SetModel(QueuingModelType.GGC)">G/G/c</button>
+        </div>
+    </div>
+
+    @if (IsMultiServer)
+    {
+        <div class="mb-3 p-2 rounded-2 bg-dark border border-info border-opacity-25">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fs-8 text-info fw-bold"><i class="bi bi-hdd-rack-fill me-1"></i> Parallel Servers (c)</span>
+                <span class="param-val-badge">Cap @((Config.QueuingInput.NumberOfServers * LiveMu).ToString("0.00"))/min</span>
+            </div>
+            <div class="input-group input-group-sm">
+                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServers(-1)"><i class="bi bi-dash"></i></button>
+                <input type="number" class="custom-number-input form-control text-center fw-bold text-info"
+                       min="2" max="20" @bind="Config.QueuingInput.NumberOfServers" @bind:after="NotifyChanged" />
+                <button class="btn btn-outline-secondary px-2" type="button" @onclick="() => AdjustServers(1)"><i class="bi bi-plus"></i></button>
+            </div>
+        </div>
+    }
+
+    <!-- Live Stability Indicator -->
+    <div class="mb-3">
+        @if (LiveRho >= 1.0)
+        {
+            <div class="stability-badge-danger d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
+                <div>
+                    <div class="fw-bold">Overloaded (ρ = @LiveRho.ToString("0.00"))</div>
+                    <div class="small" style="color: #fca5a5;">Queue grows over time — simulator can still run finite horizon!</div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="stability-badge-success d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-check-circle-fill me-1"></i> Stable System</span>
+                <span class="tag-badge tag-badge-success">ρ = @((LiveRho * 100).ToString("0.0"))%</span>
+            </div>
+        }
+    </div>
+
+    <!-- Arrival Process -->
+    <div class="param-group-box">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="param-label mb-0 text-info fw-bold"><i class="bi bi-box-arrow-in-right me-1"></i> Arrival (λ)</label>
+            <span class="param-val-badge">@LiveLambda.ToString("0.00")/min</span>
+        </div>
+
+        @if (HasGeneralArrival)
+        {
+            <select class="custom-number-input form-select form-select-sm mb-2" @bind="Config.QueuingInput.ArrivalData.DistType" @bind:after="NotifyChanged">
+                <option value="@DistributionType.Exponential">Exponential (Markovian)</option>
+                <option value="@DistributionType.Deterministic">Deterministic (Constant)</option>
+                <option value="@DistributionType.Uniform">Uniform U[a, b]</option>
+                <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+            </select>
+        }
+
+        @if (HasGeneralArrival && Config.QueuingInput.ArrivalData.DistType == DistributionType.Uniform)
+        {
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="fs-8 text-secondary">Min (a)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0" @bind="Config.QueuingInput.ArrivalData.UniformMin" @bind:after="NotifyChanged" />
+                </div>
+                <div class="col-6">
+                    <label class="fs-8 text-secondary">Max (b)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" @bind="Config.QueuingInput.ArrivalData.UniformMax" @bind:after="NotifyChanged" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-2">
+                <div class="col-7">
+                    <input type="number" class="custom-number-input form-control-sm fw-bold text-info" step="0.1" min="0.01"
+                           @bind="Config.QueuingInput.ArrivalData.Value" @bind:after="NotifyChanged" />
+                </div>
+                <div class="col-5">
+                    <select class="custom-number-input form-select form-select-sm" @bind="Config.QueuingInput.ArrivalData.Unit" @bind:after="NotifyChanged">
+                        <option value="per min">/ min</option>
+                        <option value="per hour">/ hour</option>
+                        <option value="per sec">/ sec</option>
+                    </select>
+                </div>
+            </div>
+            @if (HasGeneralArrival && Config.QueuingInput.ArrivalData.DistType == DistributionType.Normal)
+            {
+                <div class="mt-2">
+                    <label class="fs-8 text-secondary">Std Dev (min)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.05" min="0" @bind="Config.QueuingInput.ArrivalData.VarValue" @bind:after="NotifyChanged" />
+                </div>
+            }
+            @if (HasGeneralArrival && Config.QueuingInput.ArrivalData.DistType == DistributionType.Gamma)
+            {
+                <div class="mt-2">
+                    <label class="fs-8 text-secondary">Gamma Shape (k)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" @bind="Config.QueuingInput.ArrivalData.GammaShapeK" @bind:after="NotifyChanged" />
+                </div>
+            }
+        }
+    </div>
+
+    <!-- Service Process -->
+    <div class="param-group-box">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="param-label mb-0 text-primary fw-bold"><i class="bi bi-gear-wide-connected me-1"></i> Service (μ)</label>
+            <span class="param-val-badge">@LiveMu.ToString("0.00")/min</span>
+        </div>
+
+        @if (HasGeneralService)
+        {
+            <select class="custom-number-input form-select form-select-sm mb-2" @bind="Config.QueuingInput.ServiceData.DistType" @bind:after="NotifyChanged">
+                <option value="@DistributionType.Exponential">Exponential</option>
+                <option value="@DistributionType.Deterministic">Deterministic (Constant)</option>
+                <option value="@DistributionType.Uniform">Uniform U[a, b]</option>
+                <option value="@DistributionType.Normal">Normal (Gaussian)</option>
+                <option value="@DistributionType.Gamma">Gamma / Erlang</option>
+            </select>
+        }
+
+        @if (HasGeneralService && Config.QueuingInput.ServiceData.DistType == DistributionType.Uniform)
+        {
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="fs-8 text-secondary">Min (a)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0" @bind="Config.QueuingInput.ServiceData.UniformMin" @bind:after="NotifyChanged" />
+                </div>
+                <div class="col-6">
+                    <label class="fs-8 text-secondary">Max (b)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" @bind="Config.QueuingInput.ServiceData.UniformMax" @bind:after="NotifyChanged" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-2">
+                <div class="col-7">
+                    <input type="number" class="custom-number-input form-control-sm fw-bold text-primary" step="0.1" min="0.01"
+                           @bind="Config.QueuingInput.ServiceData.Value" @bind:after="NotifyChanged" />
+                </div>
+                <div class="col-5">
+                    <select class="custom-number-input form-select form-select-sm" @bind="Config.QueuingInput.ServiceData.Unit" @bind:after="NotifyChanged">
+                        <option value="per min">/ min</option>
+                        <option value="per hour">/ hour</option>
+                        <option value="per sec">/ sec</option>
+                    </select>
+                </div>
+            </div>
+            @if (HasGeneralService && Config.QueuingInput.ServiceData.DistType == DistributionType.Normal)
+            {
+                <div class="mt-2">
+                    <label class="fs-8 text-secondary">Std Dev (min)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.05" min="0" @bind="Config.QueuingInput.ServiceData.VarValue" @bind:after="NotifyChanged" />
+                </div>
+            }
+            @if (HasGeneralService && Config.QueuingInput.ServiceData.DistType == DistributionType.Gamma)
+            {
+                <div class="mt-2">
+                    <label class="fs-8 text-secondary">Gamma Shape (k)</label>
+                    <input type="number" class="custom-number-input form-control-sm" step="0.1" min="0.1" @bind="Config.QueuingInput.ServiceData.GammaShapeK" @bind:after="NotifyChanged" />
+                </div>
+            }
+        }
+    </div>
+
+    <!-- Queue Discipline: With / Without Priority -->
+    <div class="param-group-box">
+        <div class="param-label mb-2 text-success fw-bold">
+            <i class="bi bi-list-ol me-1"></i> Queue Discipline (Priority Mode)
+        </div>
+        <select class="custom-number-input form-select form-select-sm mb-2"
+                value="@Config.QueuingInput.Discipline"
+                @onchange="OnDisciplineChanged">
+            <option value="@QueueDiscipline.WithoutPriorityFIFO">Without Priority (FIFO)</option>
+            <option value="@QueueDiscipline.WithPriorityNonPreemptive">With Priority — Non-Preemptive</option>
+            <option value="@QueueDiscipline.WithPriorityPreemptive">With Priority — Preemptive</option>
+        </select>
+
+        @if (Config.QueuingInput.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+        {
+            <div class="fs-8 text-muted mb-1">Arrival share (%) by priority class (P1 = Highest):</div>
+            @foreach (var cls in Config.QueuingInput.PriorityClasses.OrderBy(c => c.PriorityLevel))
+            {
+                <div class="input-group input-group-sm mb-1">
+                    <span class="input-group-text bg-dark border-secondary text-light fs-8" style="width: 112px;">
+                        P@(cls.PriorityLevel) @cls.Name.Split(' ')[0]
+                    </span>
+                    <input type="number" class="custom-number-input form-control form-control-sm text-end"
+                           min="1" max="100" step="5"
+                           @bind="cls.ArrivalSharePercent" @bind:after="NotifyChanged" />
+                    <span class="input-group-text bg-dark border-secondary text-muted fs-8">%</span>
+                </div>
+            }
+        }
+    </div>
+
+    <!-- Run Controls -->
+    <div class="param-group-box">
+        <div class="param-label mb-2 text-warning fw-bold">
+            <i class="bi bi-stopwatch me-1"></i> Stop Condition &amp; Replications
+        </div>
+
+        <div class="btn-group w-100 btn-group-sm mb-2">
+            <button type="button" class="btn @(Config.StopMode == SimulationStopMode.ByCustomers ? "btn-warning text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                    @onclick="() => SetStopMode(SimulationStopMode.ByCustomers)">By Customers</button>
+            <button type="button" class="btn @(Config.StopMode == SimulationStopMode.ByTime ? "btn-warning text-dark fw-bold" : "btn-dark border-secondary text-secondary")"
+                    @onclick="() => SetStopMode(SimulationStopMode.ByTime)">By Time (min)</button>
+        </div>
+
+        @if (Config.StopMode == SimulationStopMode.ByCustomers)
+        {
+            <div class="mb-2">
+                <label class="fs-8 text-secondary mb-1">Customers to Serve</label>
+                <input type="number" class="custom-number-input form-control-sm" min="20" max="50000" step="50"
+                       @bind="Config.MaxServedCustomers" />
+            </div>
+        }
+        else
+        {
+            <div class="mb-2">
+                <label class="fs-8 text-secondary mb-1">Simulation Duration (min)</label>
+                <input type="number" class="custom-number-input form-control-sm" min="10" max="100000" step="50"
+                       @bind="Config.MaxSimulationTimeMinutes" />
+            </div>
+        }
+
+        <div class="row g-2 mb-2">
+            <div class="col-6">
+                <label class="fs-8 text-secondary mb-1">Warm-up (min)</label>
+                <input type="number" class="custom-number-input form-control-sm" min="0" max="5000" step="5"
+                       @bind="Config.WarmUpMinutes" />
+            </div>
+            <div class="col-6">
+                <label class="fs-8 text-secondary mb-1">Replications (R)</label>
+                <input type="number" class="custom-number-input form-control-sm" min="1" max="100"
+                       @bind="Config.Replications" />
+            </div>
+        </div>
+
+        <div class="mb-0">
+            <label class="fs-8 text-secondary mb-1">RNG Seed (fixed for reproducibility)</label>
+            <div class="input-group input-group-sm">
+                <input type="number" class="custom-number-input form-control" placeholder="Random"
+                       value="@Config.Seed" @onchange="OnSeedChanged" />
+                <button type="button" class="btn btn-outline-secondary" title="Randomize Seed" @onclick="RandomizeSeed">
+                    <i class="bi bi-shuffle"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="d-grid gap-2 mt-3">
+        <button type="button" class="btn btn-calculate-primary fw-semibold py-2" disabled="@IsRunning" @onclick="OnRunBatch">
+            @if (IsRunning)
+            {
+                <span class="spinner-border spinner-border-sm me-2"></span>
+                <span>Running (@Progress%)...</span>
+            }
+            else
+            {
+                <i class="bi bi-cpu me-1"></i>
+                <span>Run Batch Simulation (@Config.Replications×)</span>
+            }
+        </button>
+        <button type="button" class="btn btn-outline-info fw-semibold py-2" disabled="@IsRunning" @onclick="OnStartLive">
+            <i class="bi bi-play-circle me-1"></i> Interactive Step Playback
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationConfig Config { get; set; } = default!;
+    [Parameter] public bool IsRunning { get; set; }
+    [Parameter] public int Progress { get; set; }
+    [Parameter] public EventCallback OnConfigChanged { get; set; }
+    [Parameter] public EventCallback OnRunBatch { get; set; }
+    [Parameter] public EventCallback OnStartLive { get; set; }
+
+    private bool IsMultiServer => Config.QueuingInput.ModelType is QueuingModelType.MMC or QueuingModelType.MGC or QueuingModelType.GGC;
+    private bool HasGeneralArrival => Config.QueuingInput.ModelType is QueuingModelType.GG1 or QueuingModelType.GGC;
+    private bool HasGeneralService => Config.QueuingInput.ModelType is QueuingModelType.MG1 or QueuingModelType.GG1 or QueuingModelType.MGC or QueuingModelType.GGC;
+
+    private double LiveLambda => Config.GetEffectiveArrivalDistribution().GetEffectiveRatePerMin();
+    private double LiveMu => Config.GetEffectiveServiceDistribution().GetEffectiveRatePerMin();
+    private double LiveRho
+    {
+        get
+        {
+            double cap = Config.EffectiveServerCount * LiveMu;
+            return cap > 0 ? LiveLambda / cap : 999.0;
+        }
+    }
+
+    private string GetKendallNotation() => Config.QueuingInput.ModelType switch
+    {
+        QueuingModelType.MM1 => "M/M/1",
+        QueuingModelType.MG1 => "M/G/1",
+        QueuingModelType.GG1 => "G/G/1",
+        QueuingModelType.MMC => $"M/M/{Config.QueuingInput.NumberOfServers}",
+        QueuingModelType.MGC => $"M/G/{Config.QueuingInput.NumberOfServers}",
+        QueuingModelType.GGC => $"G/G/{Config.QueuingInput.NumberOfServers}",
+        _ => "M/M/1"
+    };
+
+    private async Task SetModel(QueuingModelType model)
+    {
+        Config.QueuingInput.ModelType = model;
+        if (IsMultiServer && Config.QueuingInput.NumberOfServers < 2)
+            Config.QueuingInput.NumberOfServers = 2;
+        await NotifyChanged();
+    }
+
+    private async Task AdjustServers(int delta)
+    {
+        Config.QueuingInput.NumberOfServers = Math.Clamp(Config.QueuingInput.NumberOfServers + delta, 2, 20);
+        await NotifyChanged();
+    }
+
+    private void SetStopMode(SimulationStopMode mode)
+    {
+        Config.StopMode = mode;
+    }
+
+    private async Task OnDisciplineChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<QueueDiscipline>(e.Value?.ToString(), out var d))
+        {
+            Config.QueuingInput.Discipline = d;
+            await NotifyChanged();
+        }
+    }
+
+    private void OnSeedChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int s))
+            Config.Seed = s;
+        else
+            Config.Seed = null;
+    }
+
+    private void RandomizeSeed()
+    {
+        Config.Seed = Random.Shared.Next(1, 100_000);
+    }
+
+    private async Task ApplyPreset(string preset)
+    {
+        switch (preset)
+        {
+            case "mm1":
+                Config.QueuingInput.ModelType = QueuingModelType.MM1;
+                Config.QueuingInput.ArrivalData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ArrivalData.Value = 3.0;
+                Config.QueuingInput.ArrivalData.Unit = "per min";
+                Config.QueuingInput.ServiceData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ServiceData.Value = 5.0;
+                Config.QueuingInput.ServiceData.Unit = "per min";
+                Config.StopMode = SimulationStopMode.ByCustomers;
+                Config.MaxServedCustomers = 1000;
+                Config.WarmUpMinutes = 20;
+                Config.Replications = 10;
+                break;
+            case "mmc":
+                Config.QueuingInput.ModelType = QueuingModelType.MMC;
+                Config.QueuingInput.NumberOfServers = 2;
+                Config.QueuingInput.ArrivalData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ArrivalData.Value = 3.0;
+                Config.QueuingInput.ArrivalData.Unit = "per min";
+                Config.QueuingInput.ServiceData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ServiceData.Value = 2.0;
+                Config.QueuingInput.ServiceData.Unit = "per min";
+                Config.StopMode = SimulationStopMode.ByCustomers;
+                Config.MaxServedCustomers = 1000;
+                Config.WarmUpMinutes = 20;
+                Config.Replications = 10;
+                break;
+            case "md1":
+                Config.QueuingInput.ModelType = QueuingModelType.MG1;
+                Config.QueuingInput.ArrivalData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ArrivalData.Value = 4.0;
+                Config.QueuingInput.ArrivalData.Unit = "per min";
+                Config.QueuingInput.ServiceData.DistType = DistributionType.Deterministic;
+                Config.QueuingInput.ServiceData.Value = 5.0;
+                Config.QueuingInput.ServiceData.Unit = "per min";
+                Config.StopMode = SimulationStopMode.ByCustomers;
+                Config.MaxServedCustomers = 1000;
+                Config.WarmUpMinutes = 20;
+                Config.Replications = 10;
+                break;
+            case "unstable":
+                Config.QueuingInput.ModelType = QueuingModelType.MM1;
+                Config.QueuingInput.ArrivalData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ArrivalData.Value = 6.0;
+                Config.QueuingInput.ArrivalData.Unit = "per min";
+                Config.QueuingInput.ServiceData.DistType = DistributionType.Exponential;
+                Config.QueuingInput.ServiceData.Value = 4.0;
+                Config.QueuingInput.ServiceData.Unit = "per min";
+                Config.StopMode = SimulationStopMode.ByTime;
+                Config.MaxSimulationTimeMinutes = 120;
+                Config.WarmUpMinutes = 0;
+                Config.Replications = 5;
+                break;
+        }
+        await NotifyChanged();
+    }
+
+    private Task NotifyChanged() => OnConfigChanged.InvokeAsync();
+}
+

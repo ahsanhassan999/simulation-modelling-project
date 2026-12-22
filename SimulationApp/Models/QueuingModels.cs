@@ -31,6 +31,34 @@ public enum VariationMode
     Variance
 }
 
+public enum QueueDiscipline
+{
+    WithoutPriorityFIFO,
+    WithPriorityNonPreemptive,
+    WithPriorityPreemptive
+}
+
+public class PriorityClassConfig
+{
+    public int PriorityLevel { get; set; } = 1; // 1 = Highest
+    public string Name { get; set; } = string.Empty;
+    public double ArrivalSharePercent { get; set; } = 33.33;
+}
+
+public class PriorityClassMetrics
+{
+    public int PriorityLevel { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public double ArrivalSharePercent { get; set; }
+    public double LambdaK { get; set; }
+    public double RhoK { get; set; }
+    public double CumulativeRho { get; set; }
+    public double LqK { get; set; }
+    public double LK { get; set; }
+    public double WqK { get; set; }
+    public double WK { get; set; }
+}
+
 public class DistributionBlockData
 {
     public DistributionType DistType { get; set; } = DistributionType.Exponential;
@@ -142,6 +170,22 @@ public class QueuingInput
     public QueuingModelType ModelType { get; set; } = QueuingModelType.MM1;
 
     /// <summary>
+    /// Queue discipline: Without Priority (FIFO) or With Priority (Non-Preemptive / Preemptive).
+    /// </summary>
+    public QueueDiscipline Discipline { get; set; } = QueueDiscipline.WithoutPriorityFIFO;
+
+    /// <summary>
+    /// Priority classes used when Discipline != WithoutPriorityFIFO.
+    /// Level 1 = Highest priority. Shares are normalized to 100%.
+    /// </summary>
+    public List<PriorityClassConfig> PriorityClasses { get; set; } = new()
+    {
+        new PriorityClassConfig { PriorityLevel = 1, Name = "High (VIP)", ArrivalSharePercent = 20 },
+        new PriorityClassConfig { PriorityLevel = 2, Name = "Medium", ArrivalSharePercent = 30 },
+        new PriorityClassConfig { PriorityLevel = 3, Name = "Low (Regular)", ArrivalSharePercent = 50 }
+    };
+
+    /// <summary>
     /// Number of parallel identical servers (c >= 1).
     /// Used for M/M/c, M/G/c, G/G/c. Defaults to 2 when switching to a multi-server model.
     /// </summary>
@@ -242,4 +286,8 @@ public class QueuingResult
 
     // Multi-distribution comparison results
     public List<DistributionComparisonItem> ComparisonResults { get; set; } = new();
+
+    // Priority class analytics (populated when Discipline != WithoutPriorityFIFO)
+    public QueueDiscipline Discipline { get; set; } = QueueDiscipline.WithoutPriorityFIFO;
+    public List<PriorityClassMetrics> PriorityResults { get; set; } = new();
 }

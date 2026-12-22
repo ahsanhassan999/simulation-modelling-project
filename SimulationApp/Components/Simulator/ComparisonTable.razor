@@ -1,0 +1,79 @@
+@using SimulationApp.Models
+
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25">
+        <div class="card-panel-title">
+            <i class="bi bi-bar-chart-steps text-warning"></i> Empirical vs Analytical Comparison
+        </div>
+        <span class="tag-badge tag-badge-info font-monospace">
+            @Batch.ReplicationCount Replications · 95% Student-t CI
+        </span>
+    </div>
+
+    @if (Batch.AnalyticalResult is { IsStable: false })
+    {
+        <div class="alert alert-warning py-2 px-3 mt-3 mb-2 fs-7">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            <strong>Unstable system (ρ ≥ 1):</strong> No steady-state analytical solution exists. Empirical values below reflect the finite simulation horizon.
+        </div>
+    }
+
+    <div class="table-responsive mt-3">
+        <table class="table table-dark table-hover align-middle mb-0 fs-7">
+            <thead>
+                <tr class="text-secondary text-uppercase fs-8">
+                    <th>Metric</th>
+                    <th class="text-end">Empirical Mean</th>
+                    <th class="text-end">Std Dev</th>
+                    <th class="text-end">95% CI [Lower, Upper]</th>
+                    <th class="text-end">Analytical Theory</th>
+                    <th class="text-end">% Error</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Batch.SummaryMetrics)
+                {
+                    bool insideCi = row.AnalyticalValue.HasValue &&
+                                    row.AnalyticalValue.Value >= row.Lower95 &&
+                                    row.AnalyticalValue.Value <= row.Upper95;
+                    <tr>
+                        <td class="fw-semibold text-white">
+                            @row.Label
+                            @if (!string.IsNullOrEmpty(row.Unit))
+                            {
+                                <span class="text-muted fs-8 ms-1">(@row.Unit)</span>
+                            }
+                        </td>
+                        <td class="text-end font-monospace text-info fw-bold">@row.Mean.ToString("0.0000")</td>
+                        <td class="text-end font-monospace text-secondary">@row.StdDev.ToString("0.0000")</td>
+                        <td class="text-end font-monospace text-light">
+                            [@row.Lower95.ToString("0.000"), @row.Upper95.ToString("0.000")]
+                        </td>
+                        <td class="text-end font-monospace text-warning">
+                            @(row.AnalyticalValue.HasValue ? row.AnalyticalValue.Value.ToString("0.0000") : "—")
+                        </td>
+                        <td class="text-end font-monospace">
+                            @if (row.PercentError.HasValue)
+                            {
+                                var absErr = Math.Abs(row.PercentError.Value);
+                                var badgeClass = absErr < 5 ? "tag-badge-success" : absErr < 15 ? "tag-badge-warning" : "tag-badge-danger";
+                                <span class="tag-badge @badgeClass" title="@(insideCi ? "Analytical value falls inside 95% CI" : "Outside 95% CI")">
+                                    @(row.PercentError.Value >= 0 ? "+" : "")@row.PercentError.Value.ToString("0.0")%
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationBatchResult Batch { get; set; } = default!;
+}
+

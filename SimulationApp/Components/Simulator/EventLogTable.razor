@@ -1,0 +1,71 @@
+@using SimulationApp.Models
+
+<div class="card-panel mb-4">
+    <div class="card-panel-header pb-2 border-bottom border-secondary border-opacity-25 flex-wrap gap-2">
+        <div class="card-panel-title">
+            <i class="bi bi-list-ul text-info"></i> Discrete Event Trace &amp; Future Event List (FEL)
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="tag-badge tag-badge-dark font-monospace">Showing @Entries.Count events</span>
+            @if (OnExportCsv.HasDelegate && Entries.Count > 0)
+            {
+                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fs-8" @onclick="OnExportCsv">
+                    <i class="bi bi-download me-1"></i> Export CSV
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="table-responsive mt-3" style="max-height: 420px; overflow-y: auto;">
+        <table class="table table-dark table-sm table-hover align-middle mb-0 fs-8 font-monospace">
+            <thead style="position: sticky; top: 0; background: #131b2e; z-index: 1;">
+                <tr class="text-secondary text-uppercase">
+                    <th>#</th>
+                    <th>Clock (m)</th>
+                    <th>Type</th>
+                    <th>Cust</th>
+                    <th>Srv</th>
+                    <th>Q Len</th>
+                    <th>Sys</th>
+                    <th>Description</th>
+                    <th>Next FEL</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Entries.Count == 0)
+                {
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">No events recorded yet.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var e in Entries)
+                    {
+                        <tr>
+                            <td class="text-muted">@e.EventNumber</td>
+                            <td class="text-light">@e.Clock.ToString("0.000")</td>
+                            <td>
+                                <span class="tag-badge @(e.EventType == SimEventType.Arrival ? "tag-badge-info" : "tag-badge-success") py-0 px-2">
+                                    @(e.EventType == SimEventType.Arrival ? "ARR" : "DEP")
+                                </span>
+                            </td>
+                            <td class="text-warning">C@(e.CustomerId) <span class="text-muted">P@(e.PriorityLevel)</span></td>
+                            <td>@(e.ServerNumber.HasValue ? $"S{e.ServerNumber}" : "—")</td>
+                            <td>@e.QueueLength</td>
+                            <td>@e.TotalInSystem</td>
+                            <td class="text-light" style="font-family: var(--font-main);">@e.Description</td>
+                            <td class="text-info">@(e.NextEventSummary ?? "—")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<SimEventTraceEntry> Entries { get; set; } = new();
+    [Parameter] public EventCallback OnExportCsv { get; set; }
+}
+

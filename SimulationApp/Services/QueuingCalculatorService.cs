@@ -29,7 +29,7 @@ public class QueuingCalculatorService
             };
         }
 
-        return input.ModelType switch
+        var result = input.ModelType switch
         {
             QueuingModelType.MM1 => CalculateMM1(input, lambda, mu),
             QueuingModelType.MG1 => CalculateMG1(input, lambda, mu),
@@ -39,6 +39,117 @@ public class QueuingCalculatorService
             QueuingModelType.GGC => CalculateGGC(input, lambda, mu),
             _ => throw new ArgumentOutOfRangeException(nameof(input.ModelType), "Unsupported model.")
         };
+
+        result.Discipline = input.Discipline;
+        if (result.IsStable && input.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+        {
+            ComputePriorityBreakdown(input, result);
+        }
+
+        return result;
+    }
+
+    private static void ComputePriorityBreakdown(QueuingInput input, QueuingResult result)
+    {
+        var classes = input.PriorityClasses
+            .Where(c => c.ArrivalSharePercent > 0)
+            .OrderBy(c => c.PriorityLevel)
+            .ToList();
+
+        if (classes.Count == 0) return;
+
+        double totalShare = classes.Sum(c => c.ArrivalSharePercent);
+        if (totalShare <= 0) return;
+
+        int cServers = Math.Max(1, result.NumberOfServers);
+        double cap = cServers * result.Mu;
+        double ms = 1.0 / result.Mu;
+        double rho = result.Rho;
+
+        // Effective residual work W0 matched to baseline FIFO Wq via conservation law:
+        // W0 = Wq_FIFO * (1 - rho).
+        // For M/M/1: Wq_FIFO = rho / (mu - lambda) => W0 = rho / mu = lambda / mu^2 (exact Cobham W0!).
+        double w0 = result.Wq * (1.0 - rho);
+
+        double prevSigma = 0.0;
+        double weightedWq = 0.0;
+        double weightedW = 0.0;
+        double totalLq = 0.0;
+        double totalL = 0.0;
+
+        result.PriorityResults.Clear();
+
+        foreach (var cls in classes)
+        {
+            double frac = cls.ArrivalSharePercent / totalShare;
+            double lambdaK = result.Lambda * frac;
+            double rhoK = lambdaK / cap;
+            double sigmaK = Math.Min(0.999999, prevSigma + rhoK);
+
+            double wqK;
+            if (input.Discipline == QueueDiscipline.WithPriorityNonPreemptive)
+            {
+                // Cobham's non-preemptive priority formula:
+                // Wq_k = W0 / ((1 - sigma_{k-1}) * (1 - sigma_k))
+                wqK = w0 / ((1.0 - prevSigma) * (1.0 - sigmaK));
+            }
+            else
+            {
+                // Preemptive-resume priority formula:
+                // Class k only experiences work from classes 1..k (scaled from baseline FIFO W0).
+                double w0k = rho > 1e-12 ? w0 * (sigmaK / rho) : 0.0;
+                wqK = w0k / ((1.0 - prevSigma) * (1.0 - sigmaK));
+            }
+
+            double wK = wqK + ms;
+            double lqK = lambdaK * wqK;
+            double lK = lambdaK * wK;
+
+            weightedWq += frac * wqK;
+            weightedW += frac * wK;
+            totalLq += lqK;
+            totalL += lK;
+
+            result.PriorityResults.Add(new PriorityClassMetrics
+            {
+                PriorityLevel = cls.PriorityLevel,
+                Name = cls.Name,
+                ArrivalSharePercent = frac * 100.0,
+                LambdaK = lambdaK,
+                RhoK = rhoK,
+                CumulativeRho = sigmaK,
+                WqK = wqK,
+                WK = wK,
+                LqK = lqK,
+                LK = lK
+            });
+
+            prevSigma = sigmaK;
+        }
+
+        string modeLabel = input.Discipline == QueueDiscipline.WithPriorityNonPreemptive
+            ? "Non-Preemptive Priority (Cobham's Law)"
+            : "Preemptive-Resume Priority";
+
+        result.CalculationSteps.Add(new FormulaStep
+        {
+            Name = $"Priority Discipline: {modeLabel}",
+            Formula = input.Discipline == QueueDiscipline.WithPriorityNonPreemptive
+                ? "Wq,k = W₀ / [(1 − σₖ₋₁)(1 − σₖ)]"
+                : "Wq,k = W₀(σₖ/ρ) / [(1 − σₖ₋₁)(1 − σₖ)]",
+            Substitution = $"W₀ = {w0:F4} min across {result.PriorityResults.Count} priority classes",
+            Result = $"Avg Wq = {weightedWq:F3} min (ΣLq = {totalLq:F3})",
+            Explanation = "Higher-priority classes experience shorter waits while lower-priority classes absorb more delay."
+        });
+
+        // Update overall weighted averages if preemptive (non-preemptive already conserves FIFO average)
+        if (input.Discipline == QueueDiscipline.WithPriorityPreemptive)
+        {
+            result.Wq = weightedWq;
+            result.W = weightedW;
+            result.Lq = totalLq;
+            result.L = totalL;
+        }
     }
 
     private QueuingResult CalculateMM1(QueuingInput input, double lambda, double mu)
@@ -689,7 +800,7 @@ public class QueuingCalculatorService
         result.CalculationSteps.Add(new FormulaStep
         {
             Name = "Baseline M/M/c Delay Probability C(c, r)",
-            Formula = "C(c, r) = Erlang-C({c}, {r:F2})",
+            Formula = $"C(c, r) = Erlang-C({c}, {r:F2})",
             Substitution = $"Offered load r = {r:F3}, c = {c}",
             Result = $"{erlangC:F4} ({erlangC * 100:F2}%)",
             Explanation = "Baseline Markovian probability that all c servers are busy."

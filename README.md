@@ -8,26 +8,23 @@ Runs 100% client-side in the browser using compiled WebAssembly. Can be hosted *
 
 ## Features
 
-### 1. Queuing Theory Calculator (Single Server Models)
-- **$M/M/1$ Model** (Poisson arrivals, Exponential service, Infinite buffer):
-  - Calculates Server Utilization ($\rho$), Empty probability ($P_0$), Expected customers in system ($L$), Expected customers in queue ($L_q$), Turnaround time ($W$), Wait time in queue ($W_q$).
-  - Built-in stability detector alerting when $\lambda \ge \mu$.
-- **$M/M/1/K$ Model** (Finite Capacity / Buffer $K$):
-  - Calculates Blocking/Loss probability ($P_K$), Effective arrival rate ($\lambda_e$), and accurate state metrics under capacity constraints.
-  - Automatically handles both $\lambda = \mu$ and $\lambda \ne \mu$ cases.
-- **$M/G/1$ Model** (General Service Time Distribution):
-  - Employs the **Pollaczek–Khinchine (P-K)** formula with custom standard deviation ($\sigma$).
-- **$M/D/1$ Model** (Deterministic / Constant Service Times):
-  - Demonstrates how eliminating service time variance cuts average queue delays in half ($L_q = \rho^2 / [2(1-\rho)]$).
+### 1. Queuing Theory Calculator (Single & Multi-Server Models)
+- **Single-Server Models**:
+  - **$M/M/1$**: Exact Poisson arrivals, Exponential service, infinite buffer.
+  - **$M/G/1$**: **Pollaczek–Khinchine (P-K)** formula supporting Exponential, Deterministic, Uniform, Normal, and Gamma/Erlang service times.
+  - **$G/G/1$**: **Kingman** heavy-traffic approximation with arrival and service squared coefficients of variation ($C_a^2, C_s^2$).
+- **Multi-Server Models ($c \ge 2$)**:
+  - **$M/M/c$**: Exact **Erlang-C** delay probability $C(c, r)$, $P_0$, $L$, $L_q$, $W$, $W_q$, and state probabilities.
+  - **$M/G/c$**: **Lee–Longton** approximation with service variability adjustment.
+  - **$G/G/c$**: **Whitt / Köllerström** approximation combining arrival and service variance.
+- **Interactive UI & Analytics**: Live split-screen recalculations, stability warnings when $\lambda \ge c\mu$, multi-distribution comparison table, state probability distribution chart, and step-by-step derivations.
 
-### 2. Interactive UI & Analytics
-- **Live Sliders & Numeric Inputs**: Modify $\lambda$, $\mu$, $K$, and $\sigma$ with real-time reactive recalculation.
-- **State Probability Bar Chart**: Interactive distribution graph displaying $P_0, P_1, \dots, P_n$ with hover tooltips and cumulative probabilities.
-- **Formula Derivations & Step-by-Step Breakdown**: Transparent mathematical explanations with formula symbols, substituted values, and interpretations.
-- **Quick Presets**: Instant configuration for typical real-world scenarios (Balanced load, High saturation, Buffer overflow, Deterministic toll booths).
-
-### 3. Discrete-Event Simulator (Phase 2 Ready)
-- Clean architectural tab and model stubs ready for discrete-event engine integration (Future Event List, empirical vs. analytical comparison, and queue animation).
+### 2. Discrete-Event Queue Simulator (DES)
+- **Next-Event Time Advance Engine**: PriorityQueue-backed Future Event List (FEL) handling Arrival and Departure events across single or parallel servers (`S1..Sc`).
+- **Seeded Random Variate Generators**: Exponential (inverse transform), Deterministic, Uniform, Normal (Box-Muller), and Gamma/Erlang (Marsaglia–Tsang).
+- **Batch Monte Carlo & 95% CI**: Multi-replication runs with optional warm-up period and side-by-side **Empirical vs. Analytical** comparison using Student-$t$ 95% confidence intervals.
+- **Interactive Playback & Visuals**: Play/Pause/Step/Speed controls, live queue & server visualization, pure SVG time-series charts ($Q(t)$, $L(t)$, running $W_q(t)$ vs. analytical target), event trace log, and **CSV export**.
+- **Seamless Hand-off**: Jump directly from the Calculator results view to the Simulator with your current parameters via **Simulate This Setup**.
 
 ---
 

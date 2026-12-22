@@ -29,6 +29,9 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Run Unit Tests
+        run: dotnet test SimulationApp.Tests/SimulationApp.Tests.csproj -c Release --nologo
+
       - name: Publish Blazor App
         run: dotnet publish SimulationApp/SimulationApp.csproj -c Release -o release --nologo
 

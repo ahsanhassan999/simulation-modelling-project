@@ -1,5 +1,7 @@
 @page "/calculator"
 @inject QueuingCalculatorService CalcService
+@inject SimulationStateService SimState
+@inject NavigationManager Nav
 
 <div class="calculator-view-container max-w-1400 mx-auto">
     <!-- Header & Navigation -->
@@ -15,9 +17,9 @@
         <div class="d-flex align-items-center gap-2">
             @if (pageState == "results")
             {
-                <span class="tag-badge tag-badge-success">
-                    <i class="bi bi-broadcast me-1"></i> Live Real-Time Mode
-                </span>
+                <button class="btn btn-sm btn-outline-info" @onclick="SendToSimulator">
+                    <i class="bi bi-play-circle me-1"></i> Simulate This Setup
+                </button>
                 <button class="btn btn-sm btn-outline-secondary" @onclick="ResetToInputView">
                     <i class="bi bi-arrow-counterclockwise me-1"></i> Setup View
                 </button>
@@ -414,6 +416,40 @@
         <div class="card-panel mb-4">
             <div class="card-panel-header">
                 <div class="card-panel-title">
+                    <i class="bi bi-flag-fill text-warning"></i> Queue Discipline (With / Without Priority)
+                </div>
+                <span class="tag-badge @(input.Discipline == QueueDiscipline.WithoutPriorityFIFO ? "tag-badge-dark" : "tag-badge-warning")">
+                    @(input.Discipline == QueueDiscipline.WithoutPriorityFIFO ? "FIFO (No Priority)" : input.Discipline == QueueDiscipline.WithPriorityNonPreemptive ? "Non-Preemptive Priority" : "Preemptive Priority")
+                </span>
+            </div>
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5">
+                    <select class="custom-number-input form-select" @bind="input.Discipline">
+                        <option value="@QueueDiscipline.WithoutPriorityFIFO">Without Priority (FIFO)</option>
+                        <option value="@QueueDiscipline.WithPriorityNonPreemptive">With Priority — Non-Preemptive</option>
+                        <option value="@QueueDiscipline.WithPriorityPreemptive">With Priority — Preemptive</option>
+                    </select>
+                </div>
+                @if (input.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+                {
+                    <div class="col-md-7">
+                        <div class="row g-2">
+                            @foreach (var cls in input.PriorityClasses.OrderBy(c => c.PriorityLevel))
+                            {
+                                <div class="col-4">
+                                    <label class="fs-8 text-secondary mb-1">P@(cls.PriorityLevel) @cls.Name.Split(' ')[0] (%)</label>
+                                    <input type="number" class="custom-number-input form-control-sm text-center" min="1" max="100" step="5" @bind="cls.ArrivalSharePercent" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card-panel mb-4">
+            <div class="card-panel-header">
+                <div class="card-panel-title">
                     <i class="bi bi-toggles2 text-success"></i> 4. Select Metrics to Calculate & Display
                 </div>
                 <div class="btn-group btn-group-sm">
@@ -521,6 +557,29 @@
 
                     <!-- Model Switcher inside Split View -->
                     <div class="my-3">
+                        <label class="param-label mb-1 fs-8 text-uppercase text-success">Queue Discipline:</label>
+                        <select class="custom-number-input form-select form-select-sm mb-2"
+                                value="@input.Discipline"
+                                @onchange="OnLiveDisciplineChanged">
+                            <option value="@QueueDiscipline.WithoutPriorityFIFO">Without Priority (FIFO)</option>
+                            <option value="@QueueDiscipline.WithPriorityNonPreemptive">With Priority — Non-Preemptive</option>
+                            <option value="@QueueDiscipline.WithPriorityPreemptive">With Priority — Preemptive</option>
+                        </select>
+                        @if (input.Discipline != QueueDiscipline.WithoutPriorityFIFO)
+                        {
+                            <div class="row g-1 mb-2">
+                                @foreach (var cls in input.PriorityClasses.OrderBy(c => c.PriorityLevel))
+                                {
+                                    <div class="col-4">
+                                        <label class="fs-8 text-muted">P@(cls.PriorityLevel) %</label>
+                                        <input type="number" class="custom-number-input form-control-sm text-center py-0"
+                                               min="1" max="100" step="5"
+                                               value="@cls.ArrivalSharePercent"
+                                               @onchange="(e) => OnLivePriorityShareChanged(cls, e)" />
+                                    </div>
+                                }
+                            </div>
+                        }
                         <label class="param-label mb-1 fs-8 text-uppercase text-muted">Single-Server (c = 1):</label>
                         <div class="btn-group w-100 btn-group-sm mb-2" role="group">
                             <button class="btn @(input.ModelType == QueuingModelType.MM1 ? "btn-primary" : "btn-dark border-secondary text-secondary")"
@@ -1045,6 +1104,51 @@
                             </div>
                         </div>
 
+                        <!-- Priority Class Breakdown Table -->
+                        @if (result.PriorityResults.Count > 0)
+                        {
+                            <div class="card-panel mb-4">
+                                <div class="card-panel-header">
+                                    <div class="card-panel-title text-warning">
+                                        <i class="bi bi-flag-fill me-1"></i> Priority Class Metrics (@(input.Discipline == QueueDiscipline.WithPriorityPreemptive ? "Preemptive" : "Non-Preemptive"))
+                                    </div>
+                                    <span class="tag-badge tag-badge-info font-monospace">P1 = Highest</span>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-dark table-hover mb-0 fs-7">
+                                        <thead>
+                                            <tr class="text-secondary border-secondary">
+                                                <th>Class</th>
+                                                <th class="text-end">Share</th>
+                                                <th class="text-end">λₖ</th>
+                                                <th class="text-end">ρₖ</th>
+                                                <th class="text-end">Wq,k (min)</th>
+                                                <th class="text-end">Wₖ (min)</th>
+                                                <th class="text-end">Lq,k</th>
+                                                <th class="text-end">Lₖ</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var p in result.PriorityResults)
+                                            {
+                                                var badge = p.PriorityLevel == 1 ? "tag-badge-danger" : p.PriorityLevel == 2 ? "tag-badge-warning" : "tag-badge-dark";
+                                                <tr>
+                                                    <td><span class="tag-badge @badge me-1">P@(p.PriorityLevel)</span> @p.Name</td>
+                                                    <td class="text-end font-monospace">@p.ArrivalSharePercent.ToString("0.0")%</td>
+                                                    <td class="text-end font-monospace">@p.LambdaK.ToString("0.00")</td>
+                                                    <td class="text-end font-monospace">@p.RhoK.ToString("0.000")</td>
+                                                    <td class="text-end font-monospace text-info fw-bold">@p.WqK.ToString("0.000")</td>
+                                                    <td class="text-end font-monospace">@p.WK.ToString("0.000")</td>
+                                                    <td class="text-end font-monospace">@p.LqK.ToString("0.000")</td>
+                                                    <td class="text-end font-monospace">@p.LK.ToString("0.000")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+
                         <!-- Section 4: Multi-Distribution Comparative Analysis Table -->
                         @if (result.ComparisonResults.Count > 1)
                         {
@@ -1514,6 +1618,24 @@
         RecalculateResults();
     }
 
+    private void OnLiveDisciplineChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<QueueDiscipline>(e.Value?.ToString(), out var d))
+        {
+            input.Discipline = d;
+            RecalculateResults();
+        }
+    }
+
+    private void OnLivePriorityShareChanged(PriorityClassConfig cls, ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out double val) && val > 0)
+        {
+            cls.ArrivalSharePercent = val;
+            RecalculateResults();
+        }
+    }
+
     private void RecalculateResults()
     {
         if (pageState == "results")
@@ -1587,6 +1709,12 @@
     private void ResetToInputView()
     {
         pageState = "input";
+    }
+
+    private void SendToSimulator()
+    {
+        SimState.SetPendingInput(input);
+        Nav.NavigateTo("simulator");
     }
 
     private void SelectAllMetrics()

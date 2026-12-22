@@ -3,6 +3,7 @@
 **/[Oo]bj/
 release/
 publish/
+QueueSimLauncher/wwwroot/
 
 ## Visual Studio & Rider
 .vs/
