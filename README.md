@@ -28,6 +28,12 @@ Runs 100% client-side in the browser using compiled WebAssembly. Can be hosted *
 
 ---
 
+## Windows Executable (`.exe`)
+
+A self-contained Windows build (`QueueSimStudio.exe` + `wwwroot/`) is available at [`releases/QueueSimStudio-Windows-x64.zip`](releases/QueueSimStudio-Windows-x64.zip). See [`HOW_TO_RUN_EXE.md`](HOW_TO_RUN_EXE.md) for step-by-step instructions.
+
+---
+
 ## Running Locally
 
 ### Prerequisites
