@@ -26,6 +26,19 @@ public class RandomVariateGeneratorTests
     }
 
     [Fact]
+    public void Exponential_MatchesDirectMinusMeanLnRFormula()
+    {
+        var rng = new RandomVariateGenerator(seed: 42);
+        double rate = 0.5; // mean = 2.0 min
+        double mean = 1.0 / rate;
+
+        double sampled = rng.SampleExponential(rate);
+        double expected = -mean * Math.Log(rng.LastUniform);
+
+        Assert.Equal(expected, sampled, 10);
+    }
+
+    [Fact]
     public void Deterministic_AlwaysReturnsExactMean()
     {
         var rng = new RandomVariateGenerator(seed: 1);

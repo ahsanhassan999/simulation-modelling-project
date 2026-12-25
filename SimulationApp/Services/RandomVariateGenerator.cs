@@ -55,8 +55,9 @@ public class RandomVariateGenerator
         if (ratePerMin <= 0)
             throw new ArgumentOutOfRangeException(nameof(ratePerMin), "Rate must be positive.");
 
+        // Uses -ln(R) / rate = -mean * ln(R) so every row matches calculator checks directly.
         double u = NextUniform01();
-        return -Math.Log(1.0 - u) / ratePerMin;
+        return -Math.Log(u) / ratePerMin;
     }
 
     public double SampleUniform(double min, double max)

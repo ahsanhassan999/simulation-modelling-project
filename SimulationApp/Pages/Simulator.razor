@@ -930,14 +930,22 @@
                 for (int idx = 0; idx < selected.Count; idx++)
                 {
                     var ride = selected[idx];
-                    double rideSrvMin = serviceDist == DistributionType.Deterministic && serviceMode == RateMeanMode.Mean ? serviceValue : 2.0;
+                    double rideSrvMin = serviceDist == DistributionType.Uniform
+                        ? Math.Max(0.1, (srvUniformMin + srvUniformMax) / 2.0)
+                        : (serviceMode == RateMeanMode.Mean ? serviceValue : (serviceValue > 0 ? 1.0 / serviceValue : 2.0));
 
                     var rideCfg = new OnederlandSimConfig
                     {
                         RideType = ride.RideType,
                         MaxCapacity = ride.MaxCapacity,
                         ArrivalDistribution = ride.DefaultIatDist == DistributionType.Normal ? FitDistributionType.Normal : FitDistributionType.Exponential,
-                        CycleDistribution = FitDistributionType.Deterministic,
+                        CycleDistribution = serviceDist switch
+                        {
+                            DistributionType.Exponential => FitDistributionType.Exponential,
+                            DistributionType.Normal => FitDistributionType.Normal,
+                            DistributionType.Uniform => FitDistributionType.Uniform,
+                            _ => FitDistributionType.Deterministic
+                        },
                         FixedServiceMinutes = rideSrvMin,
                         SimulationHours = Math.Max(1.0, simulationDurationMin / 60.0),
                         Replications = Math.Clamp(replications, 1, 50),
@@ -947,13 +955,22 @@
                     rideComparisonSummaries.Add(RideSimService.RunBatch(rideCfg));
 
                     bool rideGenArr = ride.DefaultIatDist != DistributionType.Exponential;
+                    bool rideGenSrv = serviceDist != DistributionType.Exponential;
+                    var rideModelType = rideGenArr
+                        ? (serverCount > 1 ? QueuingModelType.GGC : QueuingModelType.GG1)
+                        : rideGenSrv
+                            ? (serverCount > 1 ? QueuingModelType.MGC : QueuingModelType.MG1)
+                            : (serverCount > 1 ? QueuingModelType.MMC : QueuingModelType.MM1);
+                    string srvLetter = serviceDist == DistributionType.Exponential ? "M"
+                        : serviceDist == DistributionType.Deterministic ? "D" : "G";
+                    string arrLetter = rideGenArr ? "G" : "M";
+                    string srvLabel = $"{arrLetter}/{srvLetter}/{(serverCount > 1 ? serverCount.ToString() : "1")}";
+
                     var rideSimCfg = new SimulationConfig
                     {
                         QueuingInput = new QueuingInput
                         {
-                            ModelType = rideGenArr
-                                ? (serverCount > 1 ? QueuingModelType.GGC : QueuingModelType.GG1)
-                                : (serverCount > 1 ? QueuingModelType.MGC : QueuingModelType.MG1),
+                            ModelType = rideModelType,
                             NumberOfServers = Math.Max(1, serverCount),
                             Discipline = discipline,
                             PriorityClasses = priorityClasses.Select(p => new PriorityClassConfig
@@ -973,10 +990,15 @@
                             },
                             ServiceData = new DistributionBlockData
                             {
-                                DistType = DistributionType.Deterministic,
-                                Mode = RateMeanMode.Mean,
+                                DistType = serviceDist,
+                                Mode = serviceMode,
                                 Unit = "per min",
-                                Value = rideSrvMin
+                                Value = serviceValue,
+                                UniformMin = srvUniformMin,
+                                UniformMax = srvUniformMax,
+                                VarMode = VariationMode.StandardDeviation,
+                                VarValue = srvStdDev,
+                                GammaShapeK = srvGammaK
                             }
                         },
                         StopMode = SimulationStopMode.ByCustomers,
@@ -993,7 +1015,7 @@
                     {
                         RideName = ride.DisplayName,
                         Icon = ride.Icon,
-                        ModelLabel = ride.ModelLabel,
+                        ModelLabel = srvLabel,
                         MaxCapacity = ride.MaxCapacity,
                         MeanIat = ride.MeanIatMin,
                         Config = rideSimCfg,
