@@ -146,6 +146,19 @@ public class DiscreteEventSimulatorTests
         Assert.True(table.Count >= 2 && table[^2].CumulativeProbability < 0.99995);
     }
 
+    [Fact]
+    public void DirectRateFormula_MatchesMinusLambdaLnRAndMinusMuLnR()
+    {
+        var config = CreateConfig(QueuingModelType.MM1, 1, lambda: 2.8, mu: 9.84, customers: 12, seed: 42);
+        config.UseDirectRateFormula = true;
+
+        var run = _sim.CreateSession(config).RunToCompletion();
+        var c0 = run.CustomerRows[0];
+
+        Assert.Equal(-2.8 * Math.Log(c0.RandomArrival), c0.InterArrival, 8);
+        Assert.Equal(-9.84 * Math.Log(c0.RandomService), c0.ServiceTime, 8);
+    }
+
     private static SimulationConfig CreateConfig(
         QueuingModelType model,
         int servers,

@@ -919,7 +919,8 @@
                 WarmUpMinutes = Math.Max(0, warmUpMin),
                 Replications = Math.Clamp(replications, 1, 100),
                 Seed = seed,
-                MaxTraceEntries = Math.Max(200, autoCustomers)
+                MaxTraceEntries = Math.Max(200, autoCustomers),
+                UseDirectRateFormula = true
             };
 
             activeBatch = await SimService.RunBatchAsync(lastSimConfig);
@@ -1011,7 +1012,8 @@
                         WarmUpMinutes = Math.Max(0, warmUpMin),
                         Replications = Math.Clamp(replications, 1, 100),
                         Seed = seed + idx * 101,
-                        MaxTraceEntries = Math.Max(200, rideAutoCustomers)
+                        MaxTraceEntries = Math.Max(200, rideAutoCustomers),
+                        UseDirectRateFormula = true
                     };
 
                     var rideBatch = await SimService.RunBatchAsync(rideSimCfg);

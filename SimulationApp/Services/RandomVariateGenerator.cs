@@ -60,6 +60,16 @@ public class RandomVariateGenerator
         return -Math.Log(u) / ratePerMin;
     }
 
+    public double SampleExponentialDirect(double multiplier)
+    {
+        if (multiplier <= 0)
+            throw new ArgumentOutOfRangeException(nameof(multiplier), "Value must be positive.");
+
+        // Uses -value * ln(R) directly as requested for classroom formula checks.
+        double u = NextUniform01();
+        return -multiplier * Math.Log(u);
+    }
+
     public double SampleUniform(double min, double max)
     {
         if (max <= min)

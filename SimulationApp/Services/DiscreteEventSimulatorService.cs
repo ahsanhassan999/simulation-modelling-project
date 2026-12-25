@@ -83,7 +83,7 @@ public class SimulationSession
         _tsStride = Math.Max(1, estEvents / Math.Max(20, config.MaxTimeSeriesPoints));
 
         // Schedule first arrival
-        double firstIat = _rng.Sample(_arrivalDist);
+        double firstIat = SampleDuration(_arrivalDist);
         ScheduleArrival(_clock + firstIat, firstIat, _rng.LastUniform);
     }
 
@@ -125,7 +125,7 @@ public class SimulationSession
             customer.ArrivalTime = _clock;
 
             // Schedule next arrival
-            double interArrival = _rng.Sample(_arrivalDist);
+            double interArrival = SampleDuration(_arrivalDist);
             ScheduleArrival(_clock + interArrival, interArrival, _rng.LastUniform);
 
             customer.QueueLengthAtArrival = _queue.Count;
@@ -460,6 +460,18 @@ public class SimulationSession
         }
     }
 
+    private double SampleDuration(DistributionBlockData block)
+    {
+        if (_config.UseDirectRateFormula
+            && block.DistType == DistributionType.Exponential
+            && block.Mode == RateMeanMode.Rate)
+        {
+            return _rng.SampleExponentialDirect(block.Value);
+        }
+
+        return _rng.Sample(block);
+    }
+
     private void ScheduleArrival(double time, double interArrival, double randU)
     {
         var (pLevel, pName) = SamplePriorityClass();
@@ -495,7 +507,7 @@ public class SimulationSession
         }
         else
         {
-            double serviceTime = _rng.Sample(_serviceDist);
+            double serviceTime = SampleDuration(_serviceDist);
             customer.RandomService = _rng.LastUniform;
             customer.ServiceStartTime = _clock;
             customer.ServiceDuration = serviceTime;

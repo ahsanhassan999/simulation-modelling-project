@@ -74,6 +74,12 @@ public class SimulationConfig
     /// </summary>
     public int MaxTimeSeriesPoints { get; set; } = 250;
 
+    /// <summary>
+    /// When true and Exponential distribution is entered in Rate mode,
+    /// generates durations using -value * ln(R) directly (-lambda*ln(R), -mu*ln(R)).
+    /// </summary>
+    public bool UseDirectRateFormula { get; set; } = false;
+
     public int EffectiveServerCount => QueuingInput.ModelType switch
     {
         QueuingModelType.MMC or QueuingModelType.MGC or QueuingModelType.GGC
