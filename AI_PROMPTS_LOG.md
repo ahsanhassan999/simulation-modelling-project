@@ -227,3 +227,130 @@ This document provides a chronological record of the human-AI collaborative deve
   - Triggered and monitored workflow run `35534668570`. The pipeline compiled .NET 8 WebAssembly binaries and deployed the site in 58 seconds.
   - Verified live deployment using HTTP/2 requests, confirming HTTP `200 OK` on both the main application entry point and the WebAssembly runtime:  
     👉 **Live URL:** https://ahsanhassan999.github.io/simulation-modelling-project/
+
+---
+
+### Prompt 12: Codebase Audit & Discrete-Event Simulator Architectural Planning
+
+- **Development Phase:** Phase 2 Architecture & Technical Design
+- **Context:**  
+  After completing the analytical Queuing Theory Calculator, the team initiated Phase 2 to design and integrate a full Discrete-Event Simulation (DES) engine capable of validating theoretical queuing metrics through stochastic experimentation.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Perform a comprehensive architectural audit of the existing solution and formulate a phased engineering plan for integrating the Discrete-Event Simulator module, reusing existing domain models where appropriate."*
+
+- **AI Response & Technical Implementation:**  
+  - Audited `QueuingModels.cs`, `QueuingCalculatorService.cs`, `QueuingCalculator.razor`, and the CI/CD workflow.
+  - Resolved a string interpolation defect in `CalculateMGC`, removed unused Blazor template artifacts (`NavMenu.razor`, `weather.json`), and added automated `dotnet test` execution to [.github/workflows/deploy.yml](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/.github/workflows/deploy.yml).
+  - Designed and implemented the modular DES engine using **Next-Event Time Advance** with a `PriorityQueue`-backed Future Event List (FEL), seeded `RandomVariateGenerator` (Exponential, Deterministic, Uniform, Normal, Gamma), multi-replication Monte Carlo execution with **95% Student-$t$ confidence intervals**, and pure SVG time-series charts (`SimulationModels.cs`, `RandomVariateGenerator.cs`, `DiscreteEventSimulatorService.cs`, `SimulationStateService.cs`).
+
+---
+
+### Prompt 13: Onederland Field Data Modeling & Chi-Square (χ²) Goodness-of-Fit Reporting
+
+- **Development Phase:** Statistical Validation & Empirical Input Modeling
+- **Context:**  
+  Field observations were collected across three Onederland amusement park rides (**Rollercoaster**, **Dodging Car**, and **Drop Tower**), capturing bulk group arrivals, batch capacities (`16`, `11`, and `11` riders respectively), and a fixed deterministic ride duration of `2.0 minutes`.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Analyze the collected Onederland field dataset across Rollercoaster, Dodging Car, and Drop Tower. Clean placeholder session-start zeros, account for the fixed 2-minute deterministic service time, and generate a printable Chi-Square ($\chi^2$) goodness-of-fit report with complete raw reading tables, worked step-by-step calculations, and empirical group-size PMFs for viva verification."*
+
+- **AI Response & Technical Implementation:**  
+  - Documented the physical **Bulk-Arrival, Batch-Server** workflow where batches share a common Start Time, run for exactly `2.0 minutes` (Deterministic `D`, folding negligible load/unload time into the fixed service duration), and remain idle when demand is insufficient.
+  - Cleaned all arrival datasets into whole-number minutes, excluding session-start marker zeros while retaining Drop Tower's genuine same-minute arrival (`0 min` gap).
+  - Authored `generate_chisquare_report.py` to generate [Onederland_ChiSquare_Report.docx](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/Onederland_ChiSquare_Report.docx) and [Onederland_ChiSquare_Report.csv](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/Onederland_ChiSquare_Report.csv) containing raw Arrival & Service readings (Arrival, Start, End, Service Time, Batch Size), candidate comparisons (`Exponential`, `Normal`, `Uniform`), worked bin-by-bin $\chi^2$ tables ($\alpha = 0.05$, $k = 4$ bins), and empirical Group Size PMFs.
+
+---
+
+### Prompt 14: Multi-Class Priority Queuing Support (FIFO, Non-Preemptive & Preemptive)
+
+- **Development Phase:** Queuing Discipline Enhancement
+- **Context:**  
+  Course evaluation guidelines required both the analytical calculator and the discrete-event simulator to support queue disciplines both **without priority (FIFO)** and **with priority**.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Extend both the analytical Queuing Calculator and the Discrete-Event Simulator to support selectable queue disciplines: Without Priority (FIFO), With Priority (Non-Preemptive), and With Priority (Preemptive-Resume), displaying per-class performance metrics and empirical-versus-analytical validation."*
+
+- **AI Response & Technical Implementation:**  
+  - Added `QueueDiscipline`, `PriorityClassConfig` (`P1 High / VIP`, `P2 Medium`, `P3 Low / Regular`), and `PriorityClassMetrics` to [QueuingModels.cs](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Models/QueuingModels.cs).
+  - Implemented **Cobham's Non-Preemptive Priority** and **Preemptive-Resume Priority** formulas across all six queuing models in [QueuingCalculatorService.cs](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Services/QueuingCalculatorService.cs), validated against the queuing conservation law.
+  - Upgraded [DiscreteEventSimulatorService.cs](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Services/DiscreteEventSimulatorService.cs) with priority-ordered queue insertion, departure cancellation for preempted customers, remaining service-time resumption, color-coded `P1/P2/P3` badges, and dedicated xUnit tests in `PriorityQueuingTests.cs`.
+
+---
+
+### Prompt 15: Unified Onederland Ride Simulator & Multi-Ride Comparison Workflow
+
+- **Development Phase:** Architectural Consolidation & UX Refinement
+- **Context:**  
+  Having separate pages for the generic DES engine and the Onederland ride simulator introduced redundant workflows. The team consolidated both into a single unified simulation studio.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Consolidate the separate Onederland and Discrete-Event simulators into a single unified Onederland Ride Simulator featuring a multi-step setup wizard: multi-ride selection for side-by-side comparison, general and batch-processing parameters, and interactive arrival and service distribution configuration cards. Ensure multi-ride comparison renders complete per-ride report sections rather than only a summary row."*
+
+- **AI Response & Technical Implementation:**  
+  - Removed duplicate `OnederlandSimulator.razor` and unified routing (`/simulator` and `/onederland`) in [Simulator.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Pages/Simulator.razor).
+  - Designed a 4-step configuration wizard covering: (1) multi-select ride cards (`Rollercoaster`, `Dodging Car`, `Drop Tower`), (2) general, batch-processing, and priority discipline settings, (3) interactive arrival distribution cards, and (4) interactive service distribution cards.
+  - Updated multi-ride execution to run independent full simulations per selected ride, honoring the selected service distribution, with an **All Rides** stacked toggle, individual ride switchers, and per-ride CSV exports.
+
+---
+
+### Prompt 16: Customer-Level Simulation Report & Analytics Tables
+
+- **Development Phase:** Reporting & Viva Transparency
+- **Context:**  
+  To support manual step-by-step auditing during the viva examination, the team required textbook-style tabular outputs exposing every customer's random numbers, event timestamps, waiting-time distribution, and hourly metrics.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Add a comprehensive customer-level Simulation Report view displaying: (1) the independent random number table, (2) a per-customer event table with generated interarrival, arrival, service, start, end, waiting, response, turnaround times, and queue length, (3) computed performance measures, (4) waiting-time distribution histogram, and (5) hourly period breakdown with CSV export."*
+
+- **AI Response & Technical Implementation:**  
+  - Extended `RandomVariateGenerator` and `SimulationSession` to capture `RandomArrival`, `RandomService`, `InterArrivalTime`, `ResponseTime`, and `QueueLengthAtArrival` per served customer.
+  - Built [FullSimulationReport.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Components/Simulator/FullSimulationReport.razor) presenting all five structured analytical sections alongside one-click CSV export via `download.js`.
+
+---
+
+### Prompt 17: UI Consolidation, Default Configuration & Branding Standardization
+
+- **Development Phase:** Presentation Polish
+- **Context:**  
+  Streamlining labels and removing redundant badges/cards from the landing page and navigation bar prior to final submission.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Standardize the arrival distribution default for all three rides to Exponential, rename 'Discrete Event Simulator' to 'Onederland Ride Simulator' across navigation and cards, and remove redundant buttons and live-status badges from the home page for a cleaner academic presentation."*
+
+- **AI Response & Technical Implementation:**  
+  - Standardized all three ride presets to default to `Exponential` interarrival times (`M/D/1 Batch`).
+  - Removed duplicate quick-launch panels and extraneous status badges from [Home.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Pages/Home.razor), [MainLayout.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Layout/MainLayout.razor), and [QueuingCalculator.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Pages/QueuingCalculator.razor).
+
+---
+
+### Prompt 18: Standalone Windows x64 Executable Packaging & Runtime Asset Verification
+
+- **Development Phase:** Cross-Platform Packaging & Distribution
+- **Context:**  
+  Course submission required a working standalone Windows executable (`.exe`) accompanying the soft-copy project archive and GitHub repository.
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Package the Blazor WebAssembly application as a self-contained Windows x64 executable (`QueueSimStudio.exe`) with a setup guide, push the distribution archive to GitHub, and diagnose why the initial build remained stuck on the WebAssembly loading screen."*
+
+- **AI Response & Technical Implementation:**  
+  - Created the `QueueSimLauncher` .NET 8 host serving the compiled `wwwroot/` directory via `HttpListener` with automatic browser launch and SPA route fallback; authored [HOW_TO_RUN_EXE.md](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/HOW_TO_RUN_EXE.md).
+  - Diagnosed the loading hang: MSBuild's `<None Include="wwwroot\**\*">` glob silently dropped 57 critical `_framework/` assets (including `dotnet.native.wasm`, `System.Private.CoreLib.wasm`, and `icudt_*.dat`) during single-file publishing.
+  - Replaced the glob with a direct full-directory copy post-publish, added explicit 404 logging for missing static assets in [QueueSimLauncher/Program.cs](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/QueueSimLauncher/Program.cs), verified **42/42 `blazor.boot.json` resources present (136 `_framework/` files, 0 missing)**, and pushed [QueueSimStudio-Windows-x64.zip](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/releases/QueueSimStudio-Windows-x64.zip) to `origin/main`.
+
+---
+
+### Prompt 19: Poisson CP Lookup Auto-Stopping & Direct Exponential Formula Alignment
+
+- **Development Phase:** Evaluation Alignment & Formula Verification
+- **Context:**  
+  During instructor verification, two classroom-convention requirements were identified: (1) customer generation should stop automatically when the Poisson Cumulative Probability (CP) lookup table reaches `1.0000` (eliminating the manual customer-count input), and (2) exponential variate generation in Rate mode must match the instructor's manual calculator formula directly (`-λ ln(R)` and `-μ ln(R)`).
+
+> **User Prompt (Refined Technical Formulation):**  
+> *"Replace the manual 'Number of Customers / Groups' input with automatic stopping governed by the Poisson Cumulative Probability (CP) lookup table reaching 1.0000, display the generated CP lookup table in the report, and update Exponential variate generation to match the direct `-λ ln(R)` and `-μ ln(R)` evaluation formula in the simulator's Rate mode."*
+
+- **AI Response & Technical Implementation:**  
+  - Implemented `SimulationSession.BuildPoissonCpLookupTable(double lambda)` (recurrence from `k = 0` until `round(CP, 4) == 1.0000`, e.g., yielding **12 customers** for `λ = 2.8`, **10** for `λ = 1.65`, and **13** for `λ = 3.0`).
+  - Replaced the manual customer-count input in [Simulator.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Pages/Simulator.razor) with a live read-only readout and rendered the full **CP Lookup Table** at the top of [FullSimulationReport.razor](file:///Users/hassanrizvi/Simulation%20&%20Modulling%20Project/SimulationApp/Components/Simulator/FullSimulationReport.razor).
+  - Updated `SampleExponential` to use `-ln(R) / rate` and added `SampleExponentialDirect` (`-multiplier × ln(R)`) controlled via `UseDirectRateFormula = true` in the simulator's Rate mode.
+  - Verified with **37/37 passing xUnit tests**, rebuilt and re-verified the Windows `.exe` package, and pushed to `origin/main`.
