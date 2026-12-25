@@ -8,10 +8,4 @@
     <AssemblyName>QueueSimStudio</AssemblyName>
   </PropertyGroup>
 
-  <ItemGroup>
-    <None Include="wwwroot\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-
 </Project>

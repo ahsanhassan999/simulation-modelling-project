@@ -90,6 +90,18 @@ while (listener.IsListening)
 
             if (!File.Exists(fullPath))
             {
+                // Do not SPA-fallback missing _framework / static assets; return 404 so browser logs clearly.
+                if (relPath.StartsWith("_framework/", StringComparison.OrdinalIgnoreCase)
+                    || relPath.StartsWith("css/", StringComparison.OrdinalIgnoreCase)
+                    || relPath.StartsWith("js/", StringComparison.OrdinalIgnoreCase)
+                    || Path.HasExtension(relPath))
+                {
+                    Console.WriteLine($"[404] Missing file: {relPath}");
+                    ctx.Response.StatusCode = 404;
+                    ctx.Response.Close();
+                    return;
+                }
+
                 // SPA fallback for Blazor client-side routes (/calculator, /simulator, etc.)
                 fullPath = Path.Combine(wwwroot, "index.html");
             }
