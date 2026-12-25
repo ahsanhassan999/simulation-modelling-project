@@ -253,6 +253,15 @@ public class SimPriorityClassStats
     public double? AnalyticalW { get; set; }
 }
 
+public class CpLookupRow
+{
+    public int K { get; set; }
+    public double Probability { get; set; }
+    public double CumulativeProbability { get; set; }
+    public double RangeStart { get; set; }
+    public double RangeEnd { get; set; }
+}
+
 public class SimulationRunResult
 {
     public int ReplicationIndex { get; set; }
@@ -266,6 +275,8 @@ public class SimulationRunResult
     public List<SimCustomerRow> CustomerRows { get; set; } = new();
     public List<WaitTimeBucket> WaitBuckets { get; set; } = new();
     public List<PeriodBreakdownRow> PeriodBreakdown { get; set; } = new();
+    public List<CpLookupRow> CpLookupTable { get; set; } = new();
+    public double CpLambda { get; set; }
 }
 
 public class MetricConfidenceInterval

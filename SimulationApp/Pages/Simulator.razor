@@ -113,9 +113,12 @@
                     <div class="fs-8 text-muted mt-1">1 = single server. 2+ enables multi-server (M/M/c, M/G/c, G/G/c).</div>
                 </div>
                 <div class="col-md-4">
-                    <label class="param-label mb-1">Number of Customers / Groups</label>
-                    <input type="number" class="custom-number-input form-control" min="10" max="10000" step="10" @bind="maxCustomers" />
-                    <div class="fs-8 text-muted mt-1">Simulation stops once this many arrive or duration ends.</div>
+                    <label class="param-label mb-1">Customers (Auto from CP Lookup)</label>
+                    <div class="custom-number-input form-control d-flex justify-content-between align-items-center bg-dark bg-opacity-75 text-info fw-bold">
+                        <span>@GetAutoCustomerCount(GetLiveLambda()) customer(s)</span>
+                        <span class="badge bg-info text-dark font-monospace">CP → 1.0000</span>
+                    </div>
+                    <div class="fs-8 text-muted mt-1">Automatically generated until Poisson CP reaches 1.0000.</div>
                 </div>
                 <div class="col-md-4">
                     <label class="param-label mb-1">Simulation Duration (Minutes)</label>
@@ -681,7 +684,6 @@
 
     // General & Batch Settings
     private int serverCount = 1;
-    private int maxCustomers = 20;
     private double simulationDurationMin = 480;
     private int seed = 42;
     private int replications = 10;
@@ -802,7 +804,6 @@
     {
         InitRides();
         serverCount = 1;
-        maxCustomers = 20;
         simulationDurationMin = 480;
         seed = 42;
         replications = 10;
@@ -872,6 +873,7 @@
 
         try
         {
+            int autoCustomers = GetAutoCustomerCount(GetLiveLambda());
             var modelType = ResolveModelType();
             lastSimConfig = new SimulationConfig
             {
@@ -912,12 +914,12 @@
                     }
                 },
                 StopMode = SimulationStopMode.ByCustomers,
-                MaxServedCustomers = Math.Clamp(maxCustomers, 1, 50000),
+                MaxServedCustomers = Math.Max(1, autoCustomers),
                 MaxSimulationTimeMinutes = Math.Clamp(simulationDurationMin, 10, 100000),
                 WarmUpMinutes = Math.Max(0, warmUpMin),
                 Replications = Math.Clamp(replications, 1, 100),
                 Seed = seed,
-                MaxTraceEntries = Math.Max(200, maxCustomers)
+                MaxTraceEntries = Math.Max(200, autoCustomers)
             };
 
             activeBatch = await SimService.RunBatchAsync(lastSimConfig);
@@ -965,6 +967,8 @@
                         : serviceDist == DistributionType.Deterministic ? "D" : "G";
                     string arrLetter = rideGenArr ? "G" : "M";
                     string srvLabel = $"{arrLetter}/{srvLetter}/{(serverCount > 1 ? serverCount.ToString() : "1")}";
+                    double rideLambda = ride.MeanIatMin > 0 ? 1.0 / ride.MeanIatMin : 0.25;
+                    int rideAutoCustomers = GetAutoCustomerCount(rideLambda);
 
                     var rideSimCfg = new SimulationConfig
                     {
@@ -1002,12 +1006,12 @@
                             }
                         },
                         StopMode = SimulationStopMode.ByCustomers,
-                        MaxServedCustomers = Math.Clamp(maxCustomers, 1, 50000),
+                        MaxServedCustomers = Math.Max(1, rideAutoCustomers),
                         MaxSimulationTimeMinutes = Math.Clamp(simulationDurationMin, 10, 100000),
                         WarmUpMinutes = Math.Max(0, warmUpMin),
                         Replications = Math.Clamp(replications, 1, 100),
                         Seed = seed + idx * 101,
-                        MaxTraceEntries = Math.Max(200, maxCustomers)
+                        MaxTraceEntries = Math.Max(200, rideAutoCustomers)
                     };
 
                     var rideBatch = await SimService.RunBatchAsync(rideSimCfg);
@@ -1046,6 +1050,12 @@
             isRunning = false;
             StateHasChanged();
         }
+    }
+
+    private static int GetAutoCustomerCount(double lambda)
+    {
+        var table = SimulationSession.BuildPoissonCpLookupTable(lambda);
+        return Math.Max(1, table.Count);
     }
 
     private QueuingModelType ResolveModelType()

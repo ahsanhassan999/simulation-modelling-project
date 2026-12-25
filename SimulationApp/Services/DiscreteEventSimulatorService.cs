@@ -334,6 +334,9 @@ public class SimulationSession
             })
             .ToList();
 
+        var cpLambda = _arrivalDist.GetEffectiveRatePerMin();
+        var cpTable = BuildPoissonCpLookupTable(cpLambda);
+
         return new SimulationRunResult
         {
             ReplicationIndex = ReplicationIndex,
@@ -346,8 +349,52 @@ public class SimulationSession
             PriorityStats = BuildPriorityStats(),
             CustomerRows = customerRows,
             WaitBuckets = BuildWaitBuckets(customerRows),
-            PeriodBreakdown = BuildPeriodBreakdown(customerRows, metrics.TotalClockTime, _servers.Length)
+            PeriodBreakdown = BuildPeriodBreakdown(customerRows, metrics.TotalClockTime, _servers.Length),
+            CpLookupTable = cpTable,
+            CpLambda = cpLambda
         };
+    }
+
+    /// <summary>
+    /// Builds the cumulative probability (CP) lookup table for Poisson(lambda)
+    /// from k = 0 until CP rounds to 1.0000 (CP >= 0.99995).
+    /// </summary>
+    public static List<CpLookupRow> BuildPoissonCpLookupTable(double lambda, int maxRows = 200)
+    {
+        var table = new List<CpLookupRow>();
+        if (lambda <= 0 || double.IsNaN(lambda) || double.IsInfinity(lambda))
+            return table;
+
+        double cp = 0.0;
+        double prevCp = 0.0;
+        // Start with k = 0: P(0) = e^(-lambda); use recurrence P(k) = P(k-1) * lambda / k to avoid overflow.
+        double p = Math.Exp(-lambda);
+
+        for (int k = 0; k < maxRows; k++)
+        {
+            if (k > 0)
+            {
+                p = p * (lambda / k);
+            }
+
+            cp = Math.Min(1.0, cp + p);
+            bool reachedOne = Math.Round(cp, 4) >= 1.0;
+
+            table.Add(new CpLookupRow
+            {
+                K = k,
+                Probability = p,
+                CumulativeProbability = reachedOne ? 1.0 : cp,
+                RangeStart = prevCp,
+                RangeEnd = reachedOne ? 1.0 : cp
+            });
+
+            prevCp = cp;
+            if (reachedOne)
+                break;
+        }
+
+        return table;
     }
 
     private void AdvanceClock(double newTime)

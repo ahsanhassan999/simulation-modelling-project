@@ -131,6 +131,21 @@ public class DiscreteEventSimulatorTests
         Assert.True(detRes.AverageMetrics.Wq < expRes.AverageMetrics.Wq);
     }
 
+    [Theory]
+    [InlineData(2.8, 12)]
+    [InlineData(1.65, 10)]
+    [InlineData(3.0, 13)]
+    public void BuildPoissonCpLookupTable_StopsWhenCpReachesOne(double lambda, int expectedRows)
+    {
+        var table = SimulationSession.BuildPoissonCpLookupTable(lambda);
+
+        Assert.Equal(expectedRows, table.Count);
+        Assert.Equal(0, table[0].K);
+        Assert.Equal(expectedRows - 1, table[^1].K);
+        Assert.Equal(1.0, table[^1].CumulativeProbability, 6);
+        Assert.True(table.Count >= 2 && table[^2].CumulativeProbability < 0.99995);
+    }
+
     private static SimulationConfig CreateConfig(
         QueuingModelType model,
         int servers,
